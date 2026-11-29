@@ -13,11 +13,11 @@ import {
   Sparkles,
   Volume2,
 } from 'lucide-react';
-import { DetectiveCase, EquipmentItem, ExamPaper, ExamRecord, LearnerProfile, LootGearInstance, SkillCategory } from '../types';
+import { DetectiveCase, EquipmentItem, ExamPaper, ExamRecord, LearnerProfile, LootGearInstance, LootPityState, SkillCategory } from '../types';
 import { EXAM_PAPERS } from '../data/exams';
 import { SKILL_META } from '../data/curriculum';
 import { generateVariantPaperCases } from '../data/proceduralGenerator';
-import { LOOT_RARITY_META, LOOT_SLOT_META, getEquippedLootMap, rollExamLoot } from '../data/lootData';
+import { LOOT_RARITY_META, LOOT_SLOT_META, ORANGE_PITY_MAX, PURPLE_PITY_MAX, getEquippedLootMap, rollExamLoot } from '../data/lootData';
 import { DetectiveAvatar } from './DetectiveAvatar';
 import { GearArtwork } from './GearArtwork';
 import { MathVisualizer } from './MathVisualizer';
@@ -36,6 +36,8 @@ interface Props {
     earnedStars: number;
     earnedTreats: number;
     droppedGears: LootGearInstance[];
+    nextPity: LootPityState;
+    consolationShards: number;
   }) => void;
   onEquipLoot: (uid: string) => void;
   onPracticeCase: (c: DetectiveCase) => void;
@@ -72,6 +74,10 @@ export const ExamView: React.FC<Props> = ({
     earnedTreats: number;
     droppedGears: LootGearInstance[];
     equippedUids: string[];
+    pityOrangeGain: number;
+    triggeredOrangePity: boolean;
+    consolationShards: number;
+    nextPity: LootPityState;
     skillStats: { skill: SkillCategory; name: string; correct: number; total: number }[];
   } | null>(null);
 
@@ -136,8 +142,31 @@ export const ExamView: React.FC<Props> = ({
                 秘境试炼考场（期中 / 期末 / 专题 / 20题压轴大卷）
               </h2>
               <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: 'var(--ink-muted)' }}>
-                带答题卡跳题、插旗标记待检查、内置电子草稿纸与考前防粗心复查提醒——真正培养四年级高分考试习惯！
+                60+分高概率出蓝/紫装（多余可分解换星）；考出 85+ 积攒暗金幸运值，满 {ORANGE_PITY_MAX} 点下一次高分卷 100% 必爆珍稀橙装！
               </p>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
+                <div style={{ flex: 1, minWidth: 180, background: '#120F18', padding: '7px 11px', borderRadius: 11, border: '1.5px solid #EA580C' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 900, color: '#FDBA74', marginBottom: 4 }}>
+                    <span>🔥 暗金橙装保底幸运值</span>
+                    <span>
+                      {profile.lootPity?.orangePity || 0} / {ORANGE_PITY_MAX}
+                      {(profile.lootPity?.orangePity || 0) >= ORANGE_PITY_MAX ? '（下次85+必出橙装！）' : ''}
+                    </span>
+                  </div>
+                  <div className="progress-track" style={{ height: 7 }}>
+                    <div
+                      className="progress-fill"
+                      style={{
+                        width: `${Math.min(100, Math.round(((profile.lootPity?.orangePity || 0) / ORANGE_PITY_MAX) * 100))}%`,
+                        background: 'linear-gradient(90deg, #F97316, #FACC15)',
+                      }}
+                    />
+                  </div>
+                </div>
+                <span className="pill pill-purple">
+                  💜 紫装保底：{profile.lootPity?.purplePity || 0}/{PURPLE_PITY_MAX}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -234,7 +263,18 @@ export const ExamView: React.FC<Props> = ({
 
   // ================= 交卷后的深度诊断成绩单 + 暗黑装备爆装光柱 =================
   if (finishedData) {
-    const { record, earnedStars, earnedTreats, droppedGears, equippedUids, skillStats } = finishedData;
+    const {
+      record,
+      earnedStars,
+      earnedTreats,
+      droppedGears,
+      equippedUids,
+      pityOrangeGain,
+      triggeredOrangePity,
+      consolationShards,
+      nextPity,
+      skillStats,
+    } = finishedData;
     const medal =
       record.score >= 90
         ? { badge: '🏆 暗金大领主认证', color: '#FDE047', msg: '超强实力！你的细心度和逻辑推理已经稳稳达到深圳四年级学霸水准！' }
@@ -288,77 +328,95 @@ export const ExamView: React.FC<Props> = ({
             </span>
           </div>
 
-          {/* 试炼卷暗黑爆装光柱战利品区（蓝装 / 紫装 / 橙装 / 太古！） */}
-          {droppedGears.length > 0 && (
-            <div style={{ maxWidth: 660, margin: '0 auto 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 15, fontWeight: 900, color: '#FDE047' }}>
-                ✨ 试炼卷暗黑爆装战利品（已自动收入你的暗黑背包！）
+          {/* 试炼卷暗黑爆装光柱战利品区（含双保底幸运值反馈，绝不空手！） */}
+          <div style={{ maxWidth: 660, margin: '0 auto 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {triggeredOrangePity && (
+              <div className="pill pill-orange" style={{ justifyContent: 'center', padding: '7px 14px', fontSize: 13 }}>
+                🌟 暗金幸运值蓄满触发！100% 保底冲天光柱爆出珍稀橙装！
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
-                {droppedGears.map((gear) => {
-                  const rm = LOOT_RARITY_META[gear.rarity];
-                  const sm = LOOT_SLOT_META[gear.slot];
-                  const alreadyEq = equippedUids.includes(gear.uid);
-                  return (
-                    <div
-                      key={gear.uid}
-                      className={`loot-beam-card ${gear.rarity === 'orange' ? 'legendary-slot' : gear.rarity === 'mythic' ? 'mythic-slot' : ''}`}
-                      style={{
-                        border: `2px solid ${rm.border}`,
-                        boxShadow: rm.glow,
-                        textAlign: 'left',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                      }}
-                    >
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                          <span className="pill" style={{ background: rm.bg, color: rm.color, border: `1px solid ${rm.border}` }}>
-                            {rm.label}
-                          </span>
-                          <span className="pill pill-amber">⚔️ 战力 {gear.power}</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                          <GearArtwork item={gear} size={56} />
-                          <div>
-                            <div style={{ fontSize: 17, fontWeight: 900, color: rm.color }}>
-                              {gear.name}
-                            </div>
-                            <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 700, marginTop: 2 }}>
-                              穿戴部位：{sm.emoji} {sm.label}
-                            </div>
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 }}>
-                          {gear.stats.map((st, idx) => (
-                            <span key={idx} className="pill pill-blue" style={{ fontSize: 11 }}>
-                              +{st.value} {st.label}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <button
-                        className={alreadyEq ? 'btn-mint' : 'btn-primary'}
-                        style={{ width: '100%', padding: '8px 12px', fontSize: 13 }}
-                        disabled={alreadyEq}
-                        onClick={() => {
-                          sound.playUnlock();
-                          onEquipLoot(gear.uid);
-                          setFinishedData((prev) =>
-                            prev ? { ...prev, equippedUids: [...prev.equippedUids, gear.uid] } : null
-                          );
+            )}
+            {droppedGears.length > 0 ? (
+              <>
+                <div style={{ fontSize: 15, fontWeight: 900, color: '#FDE047' }}>
+                  ✨ 试炼卷爆装战利品（已自动收入你的暗黑背包！）
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+                  {droppedGears.map((gear) => {
+                    const rm = LOOT_RARITY_META[gear.rarity];
+                    const sm = LOOT_SLOT_META[gear.slot];
+                    const alreadyEq = equippedUids.includes(gear.uid);
+                    return (
+                      <div
+                        key={gear.uid}
+                        className={`loot-beam-card ${gear.rarity === 'orange' ? 'legendary-slot' : gear.rarity === 'mythic' ? 'mythic-slot' : ''}`}
+                        style={{
+                          border: `2px solid ${rm.border}`,
+                          boxShadow: rm.glow,
+                          textAlign: 'left',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: 8,
                         }}
                       >
-                        {alreadyEq ? '✓ 已穿上圣骑士身上！' : '✨ 立即穿上这件极品装备！'}
-                      </button>
-                    </div>
-                  );
-                })}
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                            <span className="pill" style={{ background: rm.bg, color: rm.color, border: `1px solid ${rm.border}` }}>
+                              {rm.label}
+                            </span>
+                            <span className="pill pill-amber">⚔️ 战力 {gear.power}</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                            <GearArtwork item={gear} size={56} />
+                            <div>
+                              <div style={{ fontSize: 17, fontWeight: 900, color: rm.color }}>
+                                {gear.name}
+                              </div>
+                              <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 700, marginTop: 2 }}>
+                                穿戴部位：{sm.emoji} {sm.label}
+                              </div>
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 }}>
+                            {gear.stats.map((st, idx) => (
+                              <span key={idx} className="pill pill-blue" style={{ fontSize: 11 }}>
+                                +{st.value} {st.label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        <button
+                          className={alreadyEq ? 'btn-mint' : 'btn-primary'}
+                          style={{ width: '100%', padding: '8px 12px', fontSize: 13 }}
+                          disabled={alreadyEq}
+                          onClick={() => {
+                            sound.playUnlock();
+                            onEquipLoot(gear.uid);
+                            setFinishedData((prev) =>
+                              prev ? { ...prev, equippedUids: [...prev.equippedUids, gear.uid] } : null
+                            );
+                          }}
+                        >
+                          {alreadyEq ? '✓ 已穿上圣骑士身上！' : '✨ 立即穿上这件装备！'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div style={{ padding: '12px 16px', borderRadius: 14, background: '#120F18', border: '1.5px solid #453953', fontSize: 13.5, fontWeight: 800, color: '#BAE6FD' }}>
+                🧩 本卷未掉整件装备，但获得了鼓励补给【万能碎片 +{consolationShards}】！下次冲刺 85+ 分必爆高阶装备并涨暗金幸运值！
               </div>
+            )}
+
+            {/* 暗金保底进度回显 */}
+            <div style={{ padding: '9px 14px', borderRadius: 12, background: '#120F18', border: '1.5px solid #9A3412', fontSize: 12.5, fontWeight: 800, color: '#FDBA74' }}>
+              🔥 暗金橙装保底幸运值：{nextPity.orangePity} / {ORANGE_PITY_MAX}
+              {pityOrangeGain > 0 ? `（本次高分表现 +${pityOrangeGain}！）` : '（考出 85+ 分可积攒幸运值！）'}
+              {' · '}💜 紫装保底：{nextPity.purplePity}/{PURPLE_PITY_MAX}
             </div>
-          )}
+          </div>
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
             <button className="btn-soft" onClick={() => setActivePaper(null)}>
@@ -530,9 +588,29 @@ export const ExamView: React.FC<Props> = ({
 
     const earnedStars = Math.max(20, Math.round((activePaper.rewardStars * (score + 40)) / 140));
     const earnedTreats = activePaper.rewardTreats;
-    const droppedGears = rollExamLoot(score, totalCount, activePaper.title);
-    onFinishExam({ paper: activePaper, record, missedCases, earnedStars, earnedTreats, droppedGears });
-    setFinishedData({ record, earnedStars, earnedTreats, droppedGears, equippedUids: [], skillStats });
+    const lootRes = rollExamLoot(score, totalCount, activePaper.title, profile.lootPity);
+    onFinishExam({
+      paper: activePaper,
+      record,
+      missedCases,
+      earnedStars,
+      earnedTreats,
+      droppedGears: lootRes.drops,
+      nextPity: lootRes.nextPity,
+      consolationShards: lootRes.consolationShards,
+    });
+    setFinishedData({
+      record,
+      earnedStars,
+      earnedTreats,
+      droppedGears: lootRes.drops,
+      equippedUids: [],
+      pityOrangeGain: lootRes.pityOrangeGain,
+      triggeredOrangePity: lootRes.triggeredOrangePity,
+      consolationShards: lootRes.consolationShards,
+      nextPity: lootRes.nextPity,
+      skillStats,
+    });
   };
 
   return (

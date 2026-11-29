@@ -25,6 +25,7 @@ import {
   LearnerProfile,
   LootGearInstance,
   LootGearSlot,
+  LootPityState,
   PropItemId,
   PvpMatchRecord,
   SeasonReward,
@@ -43,9 +44,11 @@ import {
 import {
   LOOT_RARITY_META,
   LOOT_SLOT_META,
+  ORANGE_PITY_MAX,
   computeHeroPower,
   generateLootGear,
   getEquippedLootMap,
+  rollCaseLoot,
 } from './data/lootData';
 import {
   applyCappedGrindSp,
@@ -156,14 +159,23 @@ export function App() {
       gearBag: [...(res.updated.gearBag || [])],
     };
 
-    if (detectiveCase.difficulty === 3 && roll < 0.35) {
-      const g = generateLootGear(Math.random() < 0.3 ? 'purple' : 'blue', `斩杀首领【${detectiveCase.suspectName}】`);
+    // 单题刷怪掉落（含 5 连刷小保底蓝装，绝不掉橙装，杜绝刷水题毕业）
+    const caseLoot = rollCaseLoot(
+      detectiveCase.difficulty,
+      stats.wrongAttempts,
+      detectiveCase.suspectName,
+      nextProf.lootPity
+    );
+    nextProf.lootPity = caseLoot.nextPity;
+
+    if (caseLoot.gear) {
+      const g = caseLoot.gear;
       nextProf.gearBag = [g, ...nextProf.gearBag];
-      droppedLootText = `首领爆出 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power})！已收入背包！`;
-    } else if (roll < 0.22) {
+      droppedLootText = `${caseLoot.hitSmallPity ? '🎯 5连战保底爆装！' : '✨ 怪物掉落'} ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power})！已收入背包！`;
+    } else if (roll < 0.20) {
       nextProf.inventory.box_bronze = (nextProf.inventory.box_bronze || 0) + 1;
       droppedLootText = '怪物掉落【🥉 青铜探案盲盒 ×1】！';
-    } else if (roll < 0.48) {
+    } else if (roll < 0.45) {
       const shardGain = detectiveCase.difficulty === 3 ? 2 : 1;
       nextProf.skinShards = (nextProf.skinShards || 0) + shardGain;
       droppedLootText = `怪物掉落【🧩 万能套装碎片 ×${shardGain}】！`;
@@ -551,11 +563,19 @@ export function App() {
       const inv = { ...(prev.inventory || {}) };
       const dropBox: PropItemId = chap.order >= 5 ? 'box_mythic' : chap.order >= 3 ? 'box_gold' : 'box_silver';
       inv[dropBox] = (inv[dropBox] || 0) + 1;
-      const bossRarity =
-        chap.order >= 5
-          ? Math.random() < 0.25 ? 'orange' : 'purple'
-          : Math.random() < 0.10 ? 'orange' : 'purple';
+      const prevPity = prev.lootPity || { sinceLastDrop: 0, purplePity: 0, orangePity: 0 };
+      const hitOrangePity = prevPity.orangePity >= ORANGE_PITY_MAX;
+      const bossRarity = hitOrangePity
+        ? 'orange'
+        : chap.order >= 5
+        ? Math.random() < 0.14 ? 'orange' : 'purple'
+        : Math.random() < 0.06 ? 'orange' : 'purple';
       const bossGear = generateLootGear(bossRarity, `讨伐世界 BOSS【${chap.bossName}】`);
+      const nextPity: LootPityState = {
+        sinceLastDrop: 0,
+        purplePity: 0,
+        orangePity: bossRarity === 'orange' ? 0 : Math.min(ORANGE_PITY_MAX, prevPity.orangePity + 1),
+      };
       const spRes = applyCappedGrindSp(prev, 40);
 
       return {
@@ -568,6 +588,7 @@ export function App() {
         dailyGrindSp: spRes.nextDailyGrindSp,
         inventory: inv,
         gearBag: [bossGear, ...(prev.gearBag || [])],
+        lootPity: nextPity,
         dailyQuestProgress: { ...dqp, bossHits: dqp.bossHits + 1 },
         defeatedBossIds,
         collectedCardIds,
@@ -588,6 +609,8 @@ export function App() {
     earnedStars,
     earnedTreats,
     droppedGears,
+    nextPity,
+    consolationShards,
   }: {
     paper: ExamPaper;
     record: ExamRecord;
@@ -595,6 +618,8 @@ export function App() {
     earnedStars: number;
     earnedTreats: number;
     droppedGears: LootGearInstance[];
+    nextPity: LootPityState;
+    consolationShards: number;
   }) => {
     setProfile((prev) => {
       const nextFugitives = [...prev.fugitives];
@@ -621,9 +646,9 @@ export function App() {
       };
       const inv = { ...(prev.inventory || {}) };
       if (record.score >= 85) inv.box_silver = (inv.box_silver || 0) + 1;
-      else inv.box_bronze = (inv.box_bronze || 0) + 1;
+      else if (record.score >= 60) inv.box_bronze = (inv.box_bronze || 0) + 1;
 
-      const spRes = applyCappedGrindSp(prev, 35);
+      const spRes = applyCappedGrindSp(prev, record.score >= 60 ? 35 : 15);
 
       return {
         ...prev,
@@ -631,10 +656,12 @@ export function App() {
         totalStarsEarned: prev.totalStarsEarned + Math.round(earnedStars * 0.65),
         treats: (prev.treats || 0) + earnedTreats,
         xp: (prev.xp || 0) + 75,
+        skinShards: (prev.skinShards || 0) + consolationShards,
         seasonPoints: spRes.nextSeasonPoints,
         dailyGrindSp: spRes.nextDailyGrindSp,
         inventory: inv,
         gearBag: [...droppedGears, ...(prev.gearBag || [])],
+        lootPity: nextPity,
         dailyQuestProgress: { ...dqp, examsDone: dqp.examsDone + 1 },
         fugitives: nextFugitives,
         examHistory: [record, ...(prev.examHistory || [])].slice(0, 60),
@@ -648,6 +675,8 @@ export function App() {
     earnedXp,
     rawSp,
     droppedGear,
+    nextPity,
+    consolationShards,
     missedCases,
   }: {
     record: PvpMatchRecord;
@@ -655,6 +684,8 @@ export function App() {
     earnedXp: number;
     rawSp: number;
     droppedGear: LootGearInstance | null;
+    nextPity: LootPityState;
+    consolationShards: number;
     missedCases: DetectiveCase[];
   }) => {
     setProfile((prev) => {
@@ -694,9 +725,11 @@ export function App() {
         stars: prev.stars + earnedStars,
         totalStarsEarned: prev.totalStarsEarned + earnedStars,
         xp: (prev.xp || 0) + earnedXp,
+        skinShards: (prev.skinShards || 0) + consolationShards,
         seasonPoints: spRes.nextSeasonPoints,
         dailyGrindSp: spRes.nextDailyGrindSp,
         gearBag: droppedGear ? [droppedGear, ...(prev.gearBag || [])] : prev.gearBag || [],
+        lootPity: nextPity,
         fugitives: nextFugitives,
         dailyQuestProgress: {
           ...dqp,

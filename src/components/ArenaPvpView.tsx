@@ -16,6 +16,7 @@ import {
   DetectiveCase,
   LearnerProfile,
   LootGearInstance,
+  LootPityState,
   PvpMatchRecord,
 } from '../types';
 import {
@@ -28,6 +29,7 @@ import {
 import {
   LOOT_RARITY_META,
   LOOT_SLOT_META,
+  ORANGE_PITY_MAX,
   computeHeroPower,
   getEquippedLootMap,
   rollPvpLoot,
@@ -48,6 +50,8 @@ interface Props {
     earnedXp: number;
     rawSp: number;
     droppedGear: LootGearInstance | null;
+    nextPity: LootPityState;
+    consolationShards: number;
     missedCases: DetectiveCase[];
   }) => void;
   onEquipLoot: (uid: string) => void;
@@ -107,6 +111,10 @@ export const ArenaPvpView: React.FC<Props> = ({
     durationSec: number;
     droppedGear: LootGearInstance | null;
     equippedDrop: boolean;
+    pityOrangeGain: number;
+    triggeredOrangePity: boolean;
+    consolationShards: number;
+    nextPity: LootPityState;
   } | null>(null);
 
   const oppTimerRef = useRef<number | null>(null);
@@ -356,8 +364,9 @@ export const ArenaPvpView: React.FC<Props> = ({
       ? Math.max(22, Math.min(44, (isMarathon ? 32 : 26) + Math.round((rival.rating - pvp.rating) / 45)))
       : -Math.max(5, Math.min(12, 8 + Math.round((pvp.rating - rival.rating) / 85)));
 
-    // 珍稀爆装机制：日常出蓝/紫装过渡或分解，16 题巅峰赛和高段位才有珍稀几率爆橙装！
-    const droppedGear = rollPvpLoot(won, rival.rating, rival.name, isMarathon);
+    // 珍稀爆装 + 双保底幸运值引擎：赢局涨暗金幸运值，满 10 必爆珍稀橙装！
+    const lootRes = rollPvpLoot(won, rival.rating, rival.name, isMarathon, profile.lootPity);
+    const droppedGear = lootRes.drops[0] || null;
     const earnedStars = won ? (isMarathon ? 36 : 26) : (isMarathon ? 12 : 8);
     const earnedXp = won ? (isMarathon ? 95 : 70) : 35;
     const rawSp = won ? (isMarathon ? 40 : 30) : 12;
@@ -385,6 +394,8 @@ export const ArenaPvpView: React.FC<Props> = ({
       earnedXp,
       rawSp,
       droppedGear,
+      nextPity: lootRes.nextPity,
+      consolationShards: lootRes.consolationShards,
       missedCases: missedList,
     });
 
@@ -395,6 +406,10 @@ export const ArenaPvpView: React.FC<Props> = ({
       durationSec: elapsedSec,
       droppedGear,
       equippedDrop: false,
+      pityOrangeGain: lootRes.pityOrangeGain,
+      triggeredOrangePity: lootRes.triggeredOrangePity,
+      consolationShards: lootRes.consolationShards,
+      nextPity: lootRes.nextPity,
     });
   };
 
@@ -470,6 +485,15 @@ export const ArenaPvpView: React.FC<Props> = ({
             <span style={{ color: '#FDE047' }}>⭐ +{earnedStars}</span>
             <span style={{ color: '#C084FC' }}>⚡ +{earnedXp} XP</span>
             <span style={{ color: '#94A3B8' }}>⏱ 鏖战 {formatElapsed(durationSec)}</span>
+            {settlement.consolationShards > 0 && (
+              <span style={{ color: '#A855F7' }}>🧩 +{settlement.consolationShards} 碎片</span>
+            )}
+          </div>
+
+          <div style={{ maxWidth: 480, margin: '0 auto 12px', padding: '7px 12px', borderRadius: 11, background: '#120F18', border: '1.5px solid #9A3412', fontSize: 12.5, fontWeight: 800, color: '#FDBA74' }}>
+            {settlement.triggeredOrangePity
+              ? '🌟 暗金幸运值蓄满触发！本场 100% 必爆珍稀橙装！'
+              : `🔥 暗金橙装保底幸运值：${settlement.nextPity.orangePity} / ${ORANGE_PITY_MAX}${settlement.pityOrangeGain > 0 ? `（本次胜场 +${settlement.pityOrangeGain}！）` : ''}`}
           </div>
 
           {droppedGear && rarityMeta && (

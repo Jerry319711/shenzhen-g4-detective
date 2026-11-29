@@ -1,5 +1,9 @@
-import { GearStat, LearnerProfile, LootGearInstance, LootGearSlot, LootRarity } from '../types';
+import { GearStat, LearnerProfile, LootGearInstance, LootGearSlot, LootPityState, LootRarity } from '../types';
 import { getBondLevel, getLevelFromXp } from './rpgData';
+
+export const CASE_DROP_PITY_MAX = 5;   // 刷单题最多连续 5 题不掉装，第 5 题必给 1 件蓝装
+export const PURPLE_PITY_MAX = 4;      // 累计 4 次 60+ 试炼卷/PK 胜场必出至少 1 件紫装
+export const ORANGE_PITY_MAX = 10;     // 暗金橙装幸运值上限：满 10 点后下一次 85+ 试炼卷或高难 PK 胜场 100% 爆橙装！
 
 export const LOOT_SLOT_META: Record<
   LootGearSlot,
@@ -674,62 +678,245 @@ export function createStarterLootBag(): {
   return { gearBag, equippedLoot };
 }
 
+export interface LootRollResult {
+  drops: LootGearInstance[];
+  nextPity: LootPityState;
+  pityOrangeGain: number;
+  triggeredOrangePity: boolean;
+  triggeredPurplePity: boolean;
+  consolationShards: number;
+}
+
+const DEFAULT_PITY: LootPityState = { sinceLastDrop: 0, purplePity: 0, orangePity: 0 };
+
 /**
- * 试炼卷交卷装备爆率引擎（暗黑珍稀梯度：蓝/紫装日常过渡可分解，橙装稀有难得才有满满成就感！）：
- * - <60 分：92% 蓝装 / 8% 紫装
- * - 60~84 分：82% 蓝装 / 17% 紫装 / 1% 珍稀橙装
- * - 85~94 分：52% 蓝装 / 42% 紫装 / 6% 珍稀橙装
- * - 95~100 分：14% 蓝装 / 68% 紫装 / 16% 珍稀橙装 / 2% 绝世太古（16+题大卷另赠 1 件蓝/紫过渡装供穿戴或分解）
+ * 试炼卷交卷科学爆率 + 双保底引擎（防瞎蒙水刷、杜绝连空、橙装珍稀难得！）：
+ * - <60 分（防瞎蒙交白卷）：绝不出紫/橙；55% 掉 1 件过渡蓝装，没掉则送 2 碎片鼓励
+ * - 60~84 分：85% 掉装（78% 蓝 / 22% 紫，0% 橙；若紫装保底已满 4 则必出紫装！）；未掉装送 3 碎片
+ * - 85~94 分：必掉 1 件（48% 蓝 / 48% 紫 / 4% 橙），暗金幸运值 +1（若已满 10 则 100% 保底出橙装！）
+ * - 95~100 分：必掉 1 件高品质（88% 紫 / 10% 橙 / 2% 太古），暗金幸运值 +2（满 10 必出橙装！）
  */
-export function rollExamLoot(score: number, questionCount: number, paperTitle: string): LootGearInstance[] {
+export function rollExamLoot(
+  score: number,
+  questionCount: number,
+  paperTitle: string,
+  prevPity?: LootPityState
+): LootRollResult {
+  const pity: LootPityState = { ...DEFAULT_PITY, ...(prevPity || {}) };
   const drops: LootGearInstance[] = [];
   const source = `试炼卷《${paperTitle.slice(0, 12)}》掉落`;
   const roll = Math.random();
 
+  let pityOrangeGain = 0;
+  let triggeredOrangePity = false;
+  let triggeredPurplePity = false;
+  let consolationShards = 0;
+
   if (score >= 95) {
-    const r1: LootRarity = roll < 0.02 ? 'mythic' : roll < 0.18 ? 'orange' : roll < 0.86 ? 'purple' : 'blue';
-    drops.push(generateLootGear(r1, source));
-    if (questionCount >= 16) {
-      const r2: LootRarity = Math.random() < 0.35 ? 'purple' : 'blue';
-      drops.push(generateLootGear(r2, source));
+    pityOrangeGain = 2;
+    const hitOrangePity = pity.orangePity >= ORANGE_PITY_MAX;
+    let r1: LootRarity;
+    if (hitOrangePity) {
+      r1 = roll < 0.08 ? 'mythic' : 'orange';
+      triggeredOrangePity = true;
+    } else {
+      r1 = roll < 0.02 ? 'mythic' : roll < 0.12 ? 'orange' : 'purple';
     }
+    drops.push(generateLootGear(r1, source));
+    // 16+ 题压轴大卷考到 95+，额外附赠 1 件过渡蓝装供分解或补槽
+    if (questionCount >= 16) {
+      drops.push(generateLootGear('blue', source));
+    }
+
+    const gotOrangeOrBetter = r1 === 'orange' || r1 === 'mythic';
+    pity.purplePity = 0;
+    pity.orangePity = gotOrangeOrBetter ? 0 : Math.min(ORANGE_PITY_MAX, pity.orangePity + pityOrangeGain);
+    pity.sinceLastDrop = 0;
   } else if (score >= 85) {
-    const r1: LootRarity = roll < 0.06 ? 'orange' : roll < 0.48 ? 'purple' : 'blue';
+    pityOrangeGain = 1;
+    const hitOrangePity = pity.orangePity >= ORANGE_PITY_MAX;
+    const hitPurplePity = pity.purplePity + 1 >= PURPLE_PITY_MAX;
+    let r1: LootRarity;
+    if (hitOrangePity) {
+      r1 = 'orange';
+      triggeredOrangePity = true;
+    } else if (roll < 0.04) {
+      r1 = 'orange';
+    } else if (hitPurplePity || roll < 0.52) {
+      r1 = 'purple';
+      if (hitPurplePity && roll >= 0.52) triggeredPurplePity = true;
+    } else {
+      r1 = 'blue';
+    }
     drops.push(generateLootGear(r1, source));
+
+    const gotOrange = r1 === 'orange';
+    pity.purplePity = r1 === 'blue' ? pity.purplePity + 1 : 0;
+    pity.orangePity = gotOrange ? 0 : Math.min(ORANGE_PITY_MAX, pity.orangePity + pityOrangeGain);
+    pity.sinceLastDrop = 0;
   } else if (score >= 60) {
-    const r1: LootRarity = roll < 0.01 ? 'orange' : roll < 0.18 ? 'purple' : 'blue';
-    drops.push(generateLootGear(r1, source));
+    const hitPurplePity = pity.purplePity + 1 >= PURPLE_PITY_MAX;
+    if (hitPurplePity || roll < 0.85) {
+      const r1: LootRarity = hitPurplePity || Math.random() < 0.22 ? 'purple' : 'blue';
+      if (hitPurplePity) triggeredPurplePity = true;
+      drops.push(generateLootGear(r1, source));
+      pity.purplePity = r1 === 'blue' ? pity.purplePity + 1 : 0;
+      pity.sinceLastDrop = 0;
+    } else {
+      // 15% 小概率没掉装备，但绝不空手：送 3 枚碎片 + 紫装保底 +1！
+      consolationShards = 3;
+      pity.purplePity = Math.min(PURPLE_PITY_MAX, pity.purplePity + 1);
+    }
   } else {
-    const r1: LootRarity = roll < 0.08 ? 'purple' : 'blue';
-    drops.push(generateLootGear(r1, source));
+    // 60 分以下：防瞎点交白卷刷装，55% 给 1 件蓝装，没掉给 2 碎片鼓励
+    if (roll < 0.55) {
+      drops.push(generateLootGear('blue', source));
+      pity.sinceLastDrop = 0;
+    } else {
+      consolationShards = 2;
+    }
   }
 
-  return drops;
+  return {
+    drops,
+    nextPity: pity,
+    pityOrangeGain,
+    triggeredOrangePity,
+    triggeredPurplePity,
+    consolationShards,
+  };
 }
 
 /**
- * PK 竞技场获胜战利品爆率（日常出蓝/紫装可穿可分解，高段位长盘赛才有珍稀几率出橙装！）
+ * PK 竞技场获胜科学爆率 + 双保底引擎：
+ * - 12 题标准赛胜场：55% 掉装（72% 蓝 / 25% 紫 / 3% 橙）+ 暗金幸运值 +1（满 10 必爆橙装！）；没掉装送 3 碎片
+ * - 16 题巅峰赛胜场：78% 掉装（44% 蓝 / 48% 紫 / 7% 橙 / 1% 太古）+ 暗金幸运值 +2（满 10 必爆橙装！）；没掉装送 5 碎片
  */
 export function rollPvpLoot(
   won: boolean,
   oppRating: number,
   oppName: string,
-  isMarathon = false
-): LootGearInstance | null {
-  if (!won) return null;
-  const dropChance = isMarathon ? 0.72 : 0.52;
-  if (Math.random() > dropChance) return null;
-
-  const roll = Math.random();
-  let rarity: LootRarity = 'blue';
-  if (isMarathon || oppRating >= 1700) {
-    rarity = roll < 0.01 ? 'mythic' : roll < 0.10 ? 'orange' : roll < 0.52 ? 'purple' : 'blue';
-  } else if (oppRating >= 1300) {
-    rarity = roll < 0.05 ? 'orange' : roll < 0.36 ? 'purple' : 'blue';
-  } else {
-    rarity = roll < 0.02 ? 'orange' : roll < 0.24 ? 'purple' : 'blue';
+  isMarathon = false,
+  prevPity?: LootPityState
+): LootRollResult {
+  const pity: LootPityState = { ...DEFAULT_PITY, ...(prevPity || {}) };
+  if (!won) {
+    return {
+      drops: [],
+      nextPity: pity,
+      pityOrangeGain: 0,
+      triggeredOrangePity: false,
+      triggeredPurplePity: false,
+      consolationShards: 1,
+    };
   }
-  return generateLootGear(rarity, `击败 PK 对手【${oppName}】战利品`);
+
+  const pityOrangeGain = isMarathon ? 2 : 1;
+  const hitOrangePity = pity.orangePity >= ORANGE_PITY_MAX;
+  const hitPurplePity = pity.purplePity + 1 >= PURPLE_PITY_MAX;
+  const dropChance = isMarathon ? 0.78 : 0.55;
+  const source = `击败 PK 对手【${oppName}】战利品`;
+
+  if (hitOrangePity) {
+    const g = generateLootGear(Math.random() < 0.06 ? 'mythic' : 'orange', source);
+    return {
+      drops: [g],
+      nextPity: { sinceLastDrop: 0, purplePity: 0, orangePity: 0 },
+      pityOrangeGain,
+      triggeredOrangePity: true,
+      triggeredPurplePity: false,
+      consolationShards: 0,
+    };
+  }
+
+  if (hitPurplePity || Math.random() < dropChance) {
+    const roll = Math.random();
+    let rarity: LootRarity = 'blue';
+    let triggeredPurplePity = false;
+    if (isMarathon || oppRating >= 1700) {
+      rarity = roll < 0.01 ? 'mythic' : roll < 0.08 ? 'orange' : roll < 0.56 || hitPurplePity ? 'purple' : 'blue';
+    } else {
+      rarity = roll < 0.03 ? 'orange' : roll < 0.28 || hitPurplePity ? 'purple' : 'blue';
+    }
+    if (hitPurplePity && rarity === 'purple') triggeredPurplePity = true;
+
+    const g = generateLootGear(rarity, source);
+    const gotOrange = rarity === 'orange' || rarity === 'mythic';
+    return {
+      drops: [g],
+      nextPity: {
+        sinceLastDrop: 0,
+        purplePity: rarity === 'blue' ? pity.purplePity + 1 : 0,
+        orangePity: gotOrange ? 0 : Math.min(ORANGE_PITY_MAX, pity.orangePity + pityOrangeGain),
+      },
+      pityOrangeGain,
+      triggeredOrangePity: false,
+      triggeredPurplePity,
+      consolationShards: 0,
+    };
+  }
+
+  // 未掉装备时绝不空手：送碎片 + 幸运值照涨！
+  return {
+    drops: [],
+    nextPity: {
+      sinceLastDrop: pity.sinceLastDrop,
+      purplePity: Math.min(PURPLE_PITY_MAX, pity.purplePity + 1),
+      orangePity: Math.min(ORANGE_PITY_MAX, pity.orangePity + pityOrangeGain),
+    },
+    pityOrangeGain,
+    triggeredOrangePity: false,
+    triggeredPurplePity: false,
+    consolationShards: isMarathon ? 5 : 3,
+  };
+}
+
+/**
+ * 单题刷怪掉落引擎（绝不掉橙装，杜绝刷水题毕业；连续 5 题没掉装则小保底送 1 件蓝装供分解/穿戴！）
+ */
+export function rollCaseLoot(
+  difficulty: 1 | 2 | 3,
+  wrongAttempts: number,
+  monsterName: string,
+  prevPity?: LootPityState
+): { gear: LootGearInstance | null; nextPity: LootPityState; hitSmallPity: boolean } {
+  const pity: LootPityState = { ...DEFAULT_PITY, ...(prevPity || {}) };
+  const nextCount = pity.sinceLastDrop + 1;
+  const roll = Math.random();
+
+  // 难度 3 高难首领且认真作答（错 ≤ 1 次）：18% 蓝 / 4% 紫
+  if (difficulty === 3 && wrongAttempts <= 1 && roll < 0.22) {
+    const r: LootRarity = roll < 0.04 ? 'purple' : 'blue';
+    return {
+      gear: generateLootGear(r, `斩杀暗金首领【${monsterName}】`),
+      nextPity: { ...pity, sinceLastDrop: 0 },
+      hitSmallPity: false,
+    };
+  }
+
+  // 难度 2 精英怪：10% 掉蓝装
+  if (difficulty === 2 && wrongAttempts <= 1 && roll < 0.10) {
+    return {
+      gear: generateLootGear('blue', `斩杀精英【${monsterName}】`),
+      nextPity: { ...pity, sinceLastDrop: 0 },
+      hitSmallPity: false,
+    };
+  }
+
+  // 连续 5 题未掉装：触发小保底必掉 1 件过渡蓝装（绝不让孩子连刷半天啥都没有！）
+  if (nextCount >= CASE_DROP_PITY_MAX) {
+    return {
+      gear: generateLootGear('blue', `连战保底奖励【${monsterName}】`),
+      nextPity: { ...pity, sinceLastDrop: 0 },
+      hitSmallPity: true,
+    };
+  }
+
+  return {
+    gear: null,
+    nextPity: { ...pity, sinceLastDrop: nextCount },
+    hitSmallPity: false,
+  };
 }
 
 /**

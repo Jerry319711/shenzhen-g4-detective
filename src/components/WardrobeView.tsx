@@ -38,6 +38,8 @@ import {
   LOOT_SLOT_META,
   LOOT_TEMPLATES,
   LootTemplate,
+  ORANGE_PITY_MAX,
+  PURPLE_PITY_MAX,
   computeHeroPower,
   getEquippedLootMap,
 } from '../data/lootData';
@@ -396,6 +398,40 @@ export const WardrobeView: React.FC<Props> = ({
               <span>⭐ 战利品星：{profile.stars}</span>
               <span>🧩 套装碎片：{shards}</span>
               <span>🔮 圣光精粹：{profile.treats || 0}</span>
+            </div>
+
+            {/* 暗金橙装 & 史诗紫装保底幸运条 */}
+            <div style={{ padding: '8px 11px', borderRadius: 11, background: '#110D16', border: '1.5px solid #7C2D12' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 900, color: '#FDBA74', marginBottom: 4 }}>
+                <span>🔥 暗金橙装保底幸运：{profile.lootPity?.orangePity || 0} / {ORANGE_PITY_MAX}</span>
+                <span style={{ color: '#C084FC' }}>💜 紫装保底：{profile.lootPity?.purplePity || 0}/{PURPLE_PITY_MAX}</span>
+              </div>
+              <div className="progress-track" style={{ height: 7 }}>
+                <div
+                  className="progress-fill"
+                  style={{
+                    width: `${Math.min(100, Math.round(((profile.lootPity?.orangePity || 0) / ORANGE_PITY_MAX) * 100))}%`,
+                    background: 'linear-gradient(90deg, #F97316, #FACC15)',
+                  }}
+                />
+              </div>
+              <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 4 }}>
+                考 85+ 试炼卷 / 赢硬核 PK / 斩世界 BOSS 涨幸运值，满 10 必爆橙装！
+              </div>
+              <details style={{ marginTop: 6, fontSize: 11, color: '#CBD5E1' }}>
+                <summary style={{ cursor: 'pointer', color: '#FDE68A', fontWeight: 800 }}>
+                  🎲 查看透明随机掉率表（防瞎蒙 · 橙装珍稀 · 绝不空手）
+                </summary>
+                <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 3, lineHeight: 1.5, color: '#B6A995' }}>
+                  <div>• 单题刷怪：精英10%蓝 / 暗金首领18%蓝+4%紫（0%橙，5连刷小保底1蓝装）</div>
+                  <div>• 试炼卷 &lt;60分：55%蓝装（0%紫橙，未掉送2碎片防瞎蒙）</div>
+                  <div>• 试炼卷 60~84分：85%掉装（蓝78% / 紫22% / 橙0%，满4次必出紫）</div>
+                  <div>• 试炼卷 85~94分：必掉装（蓝48% / 紫48% / 橙4%），暗金幸运+1</div>
+                  <div>• 试炼卷 95~100分：必掉高阶（紫88% / 橙10% / 太古2%），暗金幸运+2</div>
+                  <div>• 12/16题硬核PK胜：55%/78%掉装（橙率约1.6%~5.5%），暗金幸运+1/+2</div>
+                  <div>• 世界BOSS首领：必掉紫装（6%~14%升橙），暗金幸运+1</div>
+                </div>
+              </details>
             </div>
           </div>
 

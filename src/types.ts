@@ -173,6 +173,12 @@ export interface PvpMatchRecord {
   timestamp: number;
 }
 
+export interface LootPityState {
+  sinceLastDrop: number; // 连续刷题未掉装次数（满 5 次小保底掉 1 件蓝装，杜绝空手）
+  purplePity: number;    // 紫装保底计数（0~4，满 4 次 60+ 试卷或 PK 必出紫装）
+  orangePity: number;    // 暗金橙装幸运值（0~10，高分卷/高难PK/BOSS积攒，满 10 点下一次高分卷或PK胜场必爆橙装！）
+}
+
 export interface PvpProfile {
   rating: number;
   wins: number;
@@ -349,6 +355,7 @@ export interface LearnerProfile {
   equippedGear: Partial<Record<EquipmentItem['slot'], string>>;
   gearBag: LootGearInstance[];
   equippedLoot: Partial<Record<LootGearSlot, string>>;
+  lootPity: LootPityState;
   unlockedSkinIds: SkinId[];
   equippedSkinId: SkinId;
   skinShards: number; // 开盲盒获得的万能套装碎片

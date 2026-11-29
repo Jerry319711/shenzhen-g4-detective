@@ -52,6 +52,11 @@ export function createDefaultProfile(): LearnerProfile {
     equippedGear: { tool: 'gear_magnifier_basic' },
     gearBag: starter.gearBag,
     equippedLoot: starter.equippedLoot,
+    lootPity: {
+      sinceLastDrop: 0,
+      purplePity: 0,
+      orangePity: 0,
+    },
     unlockedSkinIds: ['skin_classic'],
     equippedSkinId: 'skin_classic',
     skinShards: 0,
@@ -108,6 +113,10 @@ export function loadProfile(): LearnerProfile {
       equippedGear: { ...base.equippedGear, ...(parsed.equippedGear || {}) },
       gearBag: hasBag ? parsed.gearBag! : base.gearBag,
       equippedLoot: hasBag ? { ...(parsed.equippedLoot || {}) } : base.equippedLoot,
+      lootPity: {
+        ...base.lootPity,
+        ...(parsed.lootPity || {}),
+      },
       unlockedSkinIds: parsed.unlockedSkinIds?.length ? parsed.unlockedSkinIds : base.unlockedSkinIds,
       equippedSkinId: parsed.equippedSkinId || base.equippedSkinId,
       skinShards: parsed.skinShards ?? 0,
