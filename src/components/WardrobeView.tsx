@@ -36,10 +36,13 @@ import {
 import {
   LOOT_RARITY_META,
   LOOT_SLOT_META,
+  LOOT_TEMPLATES,
+  LootTemplate,
   computeHeroPower,
   getEquippedLootMap,
 } from '../data/lootData';
 import { DetectiveAvatar, AvatarMood } from './DetectiveAvatar';
+import { GearArtwork } from './GearArtwork';
 import { ConfettiBurst } from './ConfettiBurst';
 import { sound } from '../utils/sound';
 
@@ -89,10 +92,11 @@ export const WardrobeView: React.FC<Props> = ({
   onClaimAchievement,
 }) => {
   const [subTab, setSubTab] = useState<'backpack' | 'boxes' | 'skins' | 'pet' | 'cards' | 'achievements'>('backpack');
-  const [bagMode, setBagMode] = useState<'gear' | 'items'>('gear');
+  const [bagMode, setBagMode] = useState<'gear' | 'items' | 'codex'>('gear');
   const [slotFilter, setSlotFilter] = useState<'all' | LootGearSlot>('all');
   const [sortMode, setSortMode] = useState<'rarity' | 'power' | 'slot'>('rarity');
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [previewOverlay, setPreviewOverlay] = useState<Partial<Record<LootGearSlot, LootGearInstance>>>({});
 
   const [previewSkinId, setPreviewSkinId] = useState<SkinId>(profile.equippedSkinId);
   const [stageMood, setStageMood] = useState<AvatarMood>('happy');
@@ -104,6 +108,39 @@ export const WardrobeView: React.FC<Props> = ({
   const bond = getBondLevel(profile.bondPoints || 0);
   const heroPower = useMemo(() => computeHeroPower(profile), [profile]);
   const equippedLootMap = useMemo(() => getEquippedLootMap(profile), [profile]);
+  const hasPreview = Object.keys(previewOverlay).length > 0;
+  const activeDisplayLoot = useMemo(
+    () => (hasPreview ? { ...equippedLootMap, ...previewOverlay } : equippedLootMap),
+    [equippedLootMap, previewOverlay, hasPreview]
+  );
+
+  const templateToPreviewItem = (tpl: LootTemplate): LootGearInstance => ({
+    uid: `preview_${tpl.id}`,
+    templateId: tpl.id,
+    name: tpl.name,
+    slot: tpl.slot,
+    rarity: tpl.minRarity,
+    power: LOOT_RARITY_META[tpl.minRarity].powerRange[1],
+    stats: [],
+    emoji: tpl.emoji,
+    accentColor: tpl.accentColor,
+    secondaryColor: tpl.secondaryColor,
+    visualStyle: tpl.visualStyle,
+    description: tpl.description,
+    obtainedFrom: '图鉴试穿预览',
+    obtainedAt: 0,
+  });
+
+  const handleTryFullOrangePreview = () => {
+    const next: Partial<Record<LootGearSlot, LootGearInstance>> = {};
+    (Object.keys(LOOT_SLOT_META) as LootGearSlot[]).forEach((slot) => {
+      const orangeTpl = LOOT_TEMPLATES.find((t) => t.slot === slot && t.minRarity === 'orange');
+      if (orangeTpl) next[slot] = templateToPreviewItem(orangeTpl);
+    });
+    setPreviewOverlay(next);
+    sound.playCaseSolved();
+    popToast('🔥 正在全息试穿【全套 8 件暗金橙装】！注意观察橙装粒子眩光与烈焰特效！（仅试穿预览）');
+  };
   const equippedUidSet = useMemo(
     () => new Set(Object.values(profile.equippedLoot || {}).filter(Boolean) as string[]),
     [profile.equippedLoot]
@@ -168,24 +205,28 @@ export const WardrobeView: React.FC<Props> = ({
   };
 
   const renderPaperdollSlot = (slot: LootGearSlot) => {
-    const item = equippedLootMap[slot];
+    const item = activeDisplayLoot[slot];
     const meta = LOOT_SLOT_META[slot];
     const rm = item ? LOOT_RARITY_META[item.rarity] : null;
     const isSel = Boolean(item && selectedGear?.uid === item.uid);
+    const rarityCls =
+      item?.rarity === 'orange' ? 'legendary-slot' : item?.rarity === 'mythic' ? 'mythic-slot' : '';
 
     return (
       <button
         key={slot}
         type="button"
-        className="equip-slot-btn"
+        className={`equip-slot-btn ${rarityCls}`}
         style={{
           borderColor: isSel ? '#FACC15' : rm ? rm.border : '#3B304D',
           boxShadow: isSel ? '0 0 14px rgba(250, 204, 21, 0.5)' : rm ? rm.glow : undefined,
           background: rm ? rm.bg : '#100D17',
+          width: 78,
+          minHeight: 82,
         }}
         onClick={() => {
           sound.playClueFound();
-          if (item) {
+          if (item && !item.uid.startsWith('preview_')) {
             setSelectedUid(item.uid);
           } else {
             setSlotFilter(slot);
@@ -194,15 +235,14 @@ export const WardrobeView: React.FC<Props> = ({
         }}
         title={item ? `${meta.label}：${item.name}（战力 ${item.power}）` : `${meta.label}（空槽）`}
       >
-        <span style={{ fontSize: 22, lineHeight: 1 }}>{item ? item.emoji : meta.emoji}</span>
-        <span style={{ fontSize: 10.5, fontWeight: 900, color: rm ? rm.color : '#94A3B8', lineHeight: 1.15 }}>
-          {meta.short}
-        </span>
         {item ? (
-          <span style={{ fontSize: 10, fontWeight: 900, color: '#FDE68A' }}>⚔️{item.power}</span>
+          <GearArtwork item={item} size={42} />
         ) : (
-          <span style={{ fontSize: 9.5, color: '#64748B' }}>空槽</span>
+          <span style={{ fontSize: 22, lineHeight: 1 }}>{meta.emoji}</span>
         )}
+        <span style={{ fontSize: 10, fontWeight: 900, color: rm ? rm.color : '#94A3B8', lineHeight: 1.1 }}>
+          {meta.short} {item ? `⚔️${item.power}` : '空'}
+        </span>
       </button>
     );
   };
@@ -287,10 +327,20 @@ export const WardrobeView: React.FC<Props> = ({
                   mood={toastMsg ? 'celebrating' : stageMood}
                   skinId={profile.equippedSkinId}
                   equippedGear={profile.equippedGear}
-                  equippedLoot={equippedLootMap}
-                  size={156}
+                  equippedLoot={activeDisplayLoot}
+                  size={158}
                 />
                 <div className="skin-pedestal" style={{ width: 124 }} />
+                {hasPreview && (
+                  <button
+                    type="button"
+                    className="btn-soft"
+                    style={{ padding: '3px 10px', fontSize: 11, borderColor: '#F97316', color: '#FDBA74' }}
+                    onClick={() => setPreviewOverlay({})}
+                  >
+                    👀 图鉴试穿中 · 点此恢复实穿
+                  </button>
+                )}
                 <div style={{ display: 'flex', gap: 5, marginTop: 4 }}>
                   {(
                     [
@@ -371,15 +421,29 @@ export const WardrobeView: React.FC<Props> = ({
                   type="button"
                   className="btn-soft"
                   style={{
-                    padding: '6px 12px',
-                    fontSize: 13,
+                    padding: '6px 11px',
+                    fontSize: 12.5,
                     background: bagMode === 'items' ? '#D97706' : '#1E182B',
                     color: bagMode === 'items' ? '#1C1008' : '#FDE68A',
                     borderColor: bagMode === 'items' ? '#FACC15' : '#453953',
                   }}
                   onClick={() => setBagMode('items')}
                 >
-                  <Package size={14} /> 道具 & 盲盒背包
+                  <Package size={14} /> 道具 & 盲盒
+                </button>
+                <button
+                  type="button"
+                  className="btn-soft"
+                  style={{
+                    padding: '6px 11px',
+                    fontSize: 12.5,
+                    background: bagMode === 'codex' ? '#EA580C' : '#1E182B',
+                    color: bagMode === 'codex' ? '#FEF3C7' : '#FDBA74',
+                    borderColor: bagMode === 'codex' ? '#FACC15' : '#7C2D12',
+                  }}
+                  onClick={() => setBagMode('codex')}
+                >
+                  <Sparkles size={14} /> 40件神装图鉴
                 </button>
               </div>
 
@@ -463,24 +527,28 @@ export const WardrobeView: React.FC<Props> = ({
                   })}
                 </div>
 
-                {/* 暗黑格子背包主体 */}
-                <div className="bag-grid" style={{ maxHeight: 270, overflowY: 'auto', padding: 2 }}>
+                {/* 暗黑格子背包主体（每件装备独立高清立绘 + 橙装粒子眩光！） */}
+                <div className="bag-grid" style={{ maxHeight: 280, overflowY: 'auto', padding: 2 }}>
                   {filteredBag.map((g) => {
                     const rm = LOOT_RARITY_META[g.rarity];
                     const isEq = equippedUidSet.has(g.uid);
                     const isSel = selectedGear?.uid === g.uid;
+                    const rarityCls =
+                      g.rarity === 'orange' ? 'legendary-slot' : g.rarity === 'mythic' ? 'mythic-slot' : '';
                     return (
                       <button
                         key={g.uid}
                         type="button"
-                        className="bag-cell"
+                        className={`bag-cell ${rarityCls}`}
                         style={{
                           borderColor: isSel ? '#FACC15' : rm.border,
                           background: rm.bg,
                           boxShadow: isSel ? '0 0 14px rgba(250,204,21,0.5)' : undefined,
+                          minHeight: 102,
                         }}
                         onClick={() => {
                           sound.playClueFound();
+                          setPreviewOverlay({});
                           setSelectedUid(g.uid);
                         }}
                       >
@@ -490,6 +558,7 @@ export const WardrobeView: React.FC<Props> = ({
                               position: 'absolute',
                               top: 3,
                               left: 3,
+                              zIndex: 2,
                               background: '#10B981',
                               color: '#022C22',
                               fontSize: 9.5,
@@ -502,9 +571,11 @@ export const WardrobeView: React.FC<Props> = ({
                           </span>
                         )}
                         {g.locked && (
-                          <span style={{ position: 'absolute', top: 3, right: 4, fontSize: 10 }}>🔒</span>
+                          <span style={{ position: 'absolute', top: 3, right: 4, zIndex: 2, fontSize: 10 }}>🔒</span>
                         )}
-                        <span style={{ fontSize: 24, marginTop: 6 }}>{g.emoji}</span>
+                        <div style={{ marginTop: 4 }}>
+                          <GearArtwork item={g} size={46} />
+                        </div>
                         <span
                           style={{
                             fontSize: 10.5,
@@ -534,9 +605,12 @@ export const WardrobeView: React.FC<Props> = ({
                   const isEq = equippedUidSet.has(selectedGear.uid);
                   const curSlotGear = equippedLootMap[selectedGear.slot];
                   const diff = curSlotGear ? selectedGear.power - curSlotGear.power : selectedGear.power;
+                  const rarityCls =
+                    selectedGear.rarity === 'orange' ? 'legendary-slot' : selectedGear.rarity === 'mythic' ? 'mythic-slot' : '';
 
                   return (
                     <div
+                      className={rarityCls}
                       style={{
                         borderRadius: 14,
                         padding: 13,
@@ -547,9 +621,17 @@ export const WardrobeView: React.FC<Props> = ({
                         gap: 8,
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                        <div style={{ fontWeight: 900, fontSize: 16, color: rm.color }}>
-                          {selectedGear.emoji} {selectedGear.name}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <GearArtwork item={selectedGear} size={54} />
+                          <div>
+                            <div style={{ fontWeight: 900, fontSize: 16, color: rm.color }}>
+                              {selectedGear.name}
+                            </div>
+                            <div style={{ fontSize: 12, color: '#B6A995', marginTop: 2 }}>
+                              部位：{sm.emoji} {sm.label} · 来源：{selectedGear.obtainedFrom}
+                            </div>
+                          </div>
                         </div>
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                           <span className="pill" style={{ background: rm.bg, color: rm.color, border: `1px solid ${rm.border}` }}>
@@ -564,10 +646,6 @@ export const WardrobeView: React.FC<Props> = ({
                             )}
                           </span>
                         </div>
-                      </div>
-
-                      <div style={{ fontSize: 12, color: '#B6A995' }}>
-                        部位：{sm.emoji} {sm.label} · 来源：{selectedGear.obtainedFrom}
                       </div>
 
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -634,6 +712,114 @@ export const WardrobeView: React.FC<Props> = ({
                   );
                 })()}
               </>
+            ) : bagMode === 'codex' ? (
+              /* 40 件全神装高清图鉴（支持点击任意一件或一键试穿全套橙装看粒子眩光特效！） */
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ fontSize: 12.5, color: '#FDBA74', fontWeight: 700 }}>
+                    ✨ 点击任意神装即可在左侧圣骑士身上实时试穿看造型与橙装粒子眩光！
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: '5px 10px', fontSize: 12 }}
+                      onClick={handleTryFullOrangePreview}
+                    >
+                      🔥 一键试穿全套橙装眩光
+                    </button>
+                    {hasPreview && (
+                      <button
+                        type="button"
+                        className="btn-soft"
+                        style={{ padding: '5px 9px', fontSize: 12 }}
+                        onClick={() => setPreviewOverlay({})}
+                      >
+                        恢复实穿
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bag-grid" style={{ maxHeight: 375, overflowY: 'auto', padding: 2 }}>
+                  {[...LOOT_TEMPLATES]
+                    .sort((a, b) => LOOT_RARITY_META[b.minRarity].rank - LOOT_RARITY_META[a.minRarity].rank)
+                    .map((tpl) => {
+                      const rm = LOOT_RARITY_META[tpl.minRarity];
+                      const sm = LOOT_SLOT_META[tpl.slot];
+                      const owned = gearBag.some((g) => g.templateId === tpl.id);
+                      const isPreviewed = previewOverlay[tpl.slot]?.templateId === tpl.id;
+                      const rarityCls =
+                        tpl.minRarity === 'orange' ? 'legendary-slot' : tpl.minRarity === 'mythic' ? 'mythic-slot' : '';
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          className={`bag-cell ${rarityCls}`}
+                          style={{
+                            borderColor: isPreviewed ? '#FACC15' : rm.border,
+                            background: rm.bg,
+                            minHeight: 104,
+                            opacity: owned || isPreviewed ? 1 : 0.88,
+                          }}
+                          onClick={() => {
+                            sound.playClueFound();
+                            setPreviewOverlay((prev) => ({
+                              ...prev,
+                              [tpl.slot]: templateToPreviewItem(tpl),
+                            }));
+                            popToast(`👀 试穿预览【${tpl.name}】(${rm.label})！通过试炼卷/PK/盲盒即可真爆入库！`);
+                          }}
+                        >
+                          <span
+                            style={{
+                              position: 'absolute',
+                              top: 3,
+                              left: 3,
+                              zIndex: 2,
+                              background: owned ? '#10B981' : '#1E1B2E',
+                              color: owned ? '#022C22' : rm.color,
+                              fontSize: 9,
+                              fontWeight: 900,
+                              padding: '1px 4px',
+                              borderRadius: 5,
+                            }}
+                          >
+                            {owned ? '已拥有' : rm.short}
+                          </span>
+                          <div style={{ marginTop: 6 }}>
+                            <GearArtwork
+                              item={{
+                                templateId: tpl.id,
+                                slot: tpl.slot,
+                                rarity: tpl.minRarity,
+                                accentColor: tpl.accentColor,
+                                secondaryColor: tpl.secondaryColor,
+                                visualStyle: tpl.visualStyle,
+                                name: tpl.name,
+                              }}
+                              size={46}
+                            />
+                          </div>
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 800,
+                              color: rm.color,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              width: '100%',
+                            }}
+                          >
+                            {tpl.name}
+                          </span>
+                          <span style={{ fontSize: 9.5, color: '#CBD5E1', fontWeight: 700 }}>{sm.short}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
             ) : (
               /* 道具 & 盲盒整理背包 */
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

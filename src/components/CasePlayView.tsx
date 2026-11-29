@@ -13,7 +13,7 @@ import {
   Swords,
   Volume2,
 } from 'lucide-react';
-import { DetectiveCase, EquipmentItem, PropItemId, SkinId } from '../types';
+import { DetectiveCase, EquipmentItem, LootGearInstance, LootGearSlot, PropItemId, SkinId } from '../types';
 import { DetectiveAvatar, AvatarMood } from './DetectiveAvatar';
 import { MathVisualizer } from './MathVisualizer';
 import { ConfettiBurst } from './ConfettiBurst';
@@ -26,6 +26,7 @@ interface Props {
   detectiveCase: DetectiveCase;
   nickname: string;
   equippedGear: Partial<Record<EquipmentItem['slot'], string>>;
+  equippedLoot?: Partial<Record<LootGearSlot, LootGearInstance>>;
   skinId: SkinId;
   inventory: Partial<Record<PropItemId, number>>;
   onConsumeProp: (propId: PropItemId) => void;
@@ -59,6 +60,7 @@ export const CasePlayView: React.FC<Props> = ({
   detectiveCase,
   nickname,
   equippedGear,
+  equippedLoot,
   skinId,
   inventory,
   onConsumeProp,
@@ -303,7 +305,7 @@ export const CasePlayView: React.FC<Props> = ({
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0' }}>
-            <DetectiveAvatar mood="celebrating" skinId={skinId} equippedGear={equippedGear} size={136} />
+            <DetectiveAvatar mood="celebrating" skinId={skinId} equippedGear={equippedGear} equippedLoot={equippedLoot} size={136} />
           </div>
 
           <h2 style={{ margin: '8px 0 6px', fontSize: 25, fontWeight: 900, color: '#FDE047' }}>
@@ -452,7 +454,7 @@ export const CasePlayView: React.FC<Props> = ({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
           {/* 左侧：英雄阿探 */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <DetectiveAvatar mood={avatarMood} skinId={skinId} equippedGear={equippedGear} size={86} />
+            <DetectiveAvatar mood={avatarMood} skinId={skinId} equippedGear={equippedGear} equippedLoot={equippedLoot} size={86} />
             <div>
               <div style={{ fontWeight: 900, fontSize: 15, color: '#FDE68A' }}>
                 {nickname} · 人类圣骑士
@@ -751,7 +753,7 @@ export const CasePlayView: React.FC<Props> = ({
               padding: '12px 14px',
             }}
           >
-            <DetectiveAvatar mood={avatarMood} skinId={skinId} equippedGear={equippedGear} size={72} />
+            <DetectiveAvatar mood={avatarMood} skinId={skinId} equippedGear={equippedGear} equippedLoot={equippedLoot} size={72} />
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 800, fontSize: 14.5, color: feedbackTone === 'success' ? '#A7F3D0' : '#FED7AA' }}>
                 {feedbackMsg}

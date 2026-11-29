@@ -19,6 +19,7 @@ import { SKILL_META } from '../data/curriculum';
 import { generateVariantPaperCases } from '../data/proceduralGenerator';
 import { LOOT_RARITY_META, LOOT_SLOT_META, getEquippedLootMap, rollExamLoot } from '../data/lootData';
 import { DetectiveAvatar } from './DetectiveAvatar';
+import { GearArtwork } from './GearArtwork';
 import { MathVisualizer } from './MathVisualizer';
 import { ConfettiBurst } from './ConfettiBurst';
 import { ScratchpadDrawer } from './ScratchpadDrawer';
@@ -301,7 +302,7 @@ export const ExamView: React.FC<Props> = ({
                   return (
                     <div
                       key={gear.uid}
-                      className="loot-beam-card"
+                      className={`loot-beam-card ${gear.rarity === 'orange' ? 'legendary-slot' : gear.rarity === 'mythic' ? 'mythic-slot' : ''}`}
                       style={{
                         border: `2px solid ${rm.border}`,
                         boxShadow: rm.glow,
@@ -313,19 +314,24 @@ export const ExamView: React.FC<Props> = ({
                       }}
                     >
                       <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                           <span className="pill" style={{ background: rm.bg, color: rm.color, border: `1px solid ${rm.border}` }}>
                             {rm.label}
                           </span>
                           <span className="pill pill-amber">⚔️ 战力 {gear.power}</span>
                         </div>
-                        <div style={{ fontSize: 18, fontWeight: 900, color: rm.color }}>
-                          {gear.emoji} {gear.name}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                          <GearArtwork item={gear} size={56} />
+                          <div>
+                            <div style={{ fontSize: 17, fontWeight: 900, color: rm.color }}>
+                              {gear.name}
+                            </div>
+                            <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 700, marginTop: 2 }}>
+                              穿戴部位：{sm.emoji} {sm.label}
+                            </div>
+                          </div>
                         </div>
-                        <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 700, marginTop: 2 }}>
-                          穿戴部位：{sm.emoji} {sm.label}
-                        </div>
-                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 6 }}>
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 }}>
                           {gear.stats.map((st, idx) => (
                             <span key={idx} className="pill pill-blue" style={{ fontSize: 11 }}>
                               +{st.value} {st.label}

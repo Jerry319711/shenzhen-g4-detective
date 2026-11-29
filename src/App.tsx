@@ -45,6 +45,7 @@ import {
   LOOT_SLOT_META,
   computeHeroPower,
   generateLootGear,
+  getEquippedLootMap,
 } from './data/lootData';
 import {
   applyCappedGrindSp,
@@ -795,6 +796,7 @@ export function App() {
             detectiveCase={activeCase}
             nickname={profile.nickname}
             equippedGear={profile.equippedGear}
+            equippedLoot={getEquippedLootMap(profile)}
             skinId={profile.equippedSkinId}
             inventory={profile.inventory || {}}
             onConsumeProp={handleConsumeProp}

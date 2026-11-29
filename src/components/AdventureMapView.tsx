@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Flame, PenTool, Play, Search, Shield, Sparkles, Swords, Trophy, Volume2 } from 'lucide-react';
 import { AdventureChapter, DetectiveCase, EquipmentItem, LearnerProfile, PropItemId } from '../types';
 import { ADVENTURE_CHAPTERS, KNOWLEDGE_CARDS } from '../data/rpgData';
+import { getEquippedLootMap } from '../data/lootData';
 import { generateBossQuestions } from '../data/proceduralGenerator';
 import { DetectiveAvatar } from './DetectiveAvatar';
 import { MathVisualizer } from './MathVisualizer';
@@ -33,6 +34,7 @@ export const AdventureMapView: React.FC<Props> = ({
   onDefeatBoss,
   onConsumeProp,
 }) => {
+  const equippedLootMap = useMemo(() => getEquippedLootMap(profile), [profile]);
   const [activeBossChapter, setActiveBossChapter] = useState<AdventureChapter | null>(null);
   const [bossPool, setBossPool] = useState<DetectiveCase[]>([]);
   const [qIdx, setQIdx] = useState(0);
@@ -92,7 +94,7 @@ export const AdventureMapView: React.FC<Props> = ({
             <span className="stamp-closed">🏆 WORLD BOSS SLAIN · 首领讨伐成功</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'center', margin: '10px 0' }}>
-            <DetectiveAvatar mood="celebrating" skinId={profile.equippedSkinId} equippedGear={equippedGear} size={136} />
+            <DetectiveAvatar mood="celebrating" skinId={profile.equippedSkinId} equippedGear={equippedGear} equippedLoot={equippedLootMap} size={136} />
           </div>
           <h2 style={{ margin: '8px 0 6px', fontSize: 25, fontWeight: 900, color: '#FDE047' }}>
             {profile.nickname} 讨伐了世界 BOSS「{activeBossChapter.bossName}」！
@@ -270,7 +272,7 @@ export const AdventureMapView: React.FC<Props> = ({
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <DetectiveAvatar mood={battleCombo > 0 ? 'celebrating' : 'curious'} skinId={profile.equippedSkinId} equippedGear={equippedGear} size={88} />
+              <DetectiveAvatar mood={battleCombo > 0 ? 'celebrating' : 'curious'} skinId={profile.equippedSkinId} equippedGear={equippedGear} equippedLoot={equippedLootMap} size={88} />
               <div>
                 <div style={{ fontWeight: 900, fontSize: 16, color: '#FDE68A' }}>{profile.nickname} · 圣骑士</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: '#6EE7B7', marginTop: 4 }}>
@@ -428,7 +430,7 @@ export const AdventureMapView: React.FC<Props> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <DetectiveAvatar mood="happy" skinId={profile.equippedSkinId} equippedGear={equippedGear} size={90} />
+          <DetectiveAvatar mood="happy" skinId={profile.equippedSkinId} equippedGear={equippedGear} equippedLoot={equippedLootMap} size={90} />
           <div>
             <span className="pill pill-orange">🗺️ 暗黑智慧纪元 IV · 6 大地下城地牢</span>
             <h2 style={{ margin: '6px 0 4px', fontSize: 22, fontWeight: 900, color: '#FDE68A' }}>

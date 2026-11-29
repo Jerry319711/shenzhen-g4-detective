@@ -33,6 +33,7 @@ import {
   rollPvpLoot,
 } from '../data/lootData';
 import { DetectiveAvatar } from './DetectiveAvatar';
+import { GearArtwork } from './GearArtwork';
 import { MathVisualizer } from './MathVisualizer';
 import { ScratchpadDrawer } from './ScratchpadDrawer';
 import { ConfettiBurst } from './ConfettiBurst';
@@ -473,7 +474,7 @@ export const ArenaPvpView: React.FC<Props> = ({
 
           {droppedGear && rarityMeta && (
             <div
-              className="loot-beam-card"
+              className={`loot-beam-card ${droppedGear.rarity === 'orange' ? 'legendary-slot' : droppedGear.rarity === 'mythic' ? 'mythic-slot' : ''}`}
               style={{
                 maxWidth: 480,
                 margin: '0 auto 16px',
@@ -482,20 +483,23 @@ export const ArenaPvpView: React.FC<Props> = ({
                 textAlign: 'left',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span className="pill" style={{ background: rarityMeta.bg, color: rarityMeta.color, border: `1px solid ${rarityMeta.border}` }}>
                   ✨ PK 战利品爆装 · {rarityMeta.label}
                 </span>
                 <span className="pill pill-amber">⚔️ 战力 {droppedGear.power}</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ fontSize: 18, fontWeight: 900, color: rarityMeta.color }}>
-                    {droppedGear.emoji} {droppedGear.name}
-                  </div>
-                  <div style={{ fontSize: 12.5, color: '#D6C7B2', marginTop: 2 }}>
-                    部位：{LOOT_SLOT_META[droppedGear.slot].label} ·{' '}
-                    {droppedGear.stats.map((s) => `${s.label}+${s.value}`).join(' / ')}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <GearArtwork item={droppedGear} size={56} />
+                  <div>
+                    <div style={{ fontSize: 17, fontWeight: 900, color: rarityMeta.color }}>
+                      {droppedGear.name}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: '#D6C7B2', marginTop: 2 }}>
+                      部位：{LOOT_SLOT_META[droppedGear.slot].label} ·{' '}
+                      {droppedGear.stats.map((s) => `${s.label}+${s.value}`).join(' / ')}
+                    </div>
                   </div>
                 </div>
                 <button

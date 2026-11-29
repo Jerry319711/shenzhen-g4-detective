@@ -823,3 +823,88 @@ button:disabled {
   0% { transform: scale(0.84) translateY(14px); opacity: 0; }
   100% { transform: scale(1) translateY(0); opacity: 1; }
 }
+
+/* ==================== 🧡 橙装 / 太古神装专属粒子眩光动画 ==================== */
+.legendary-slot {
+  position: relative;
+  overflow: hidden;
+  animation: legendaryPulse 2.2s ease-in-out infinite;
+}
+
+.legendary-slot::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(254, 240, 138, 0.36) 49%,
+    rgba(255, 255, 255, 0.55) 52%,
+    rgba(249, 115, 22, 0.28) 57%,
+    transparent 68%
+  );
+  transform: translateX(-100%) rotate(12deg);
+  animation: glareSweep 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.mythic-slot {
+  position: relative;
+  overflow: hidden;
+  animation: mythicPulse 2s ease-in-out infinite;
+}
+
+.mythic-slot::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(103, 232, 249, 0.42) 49%,
+    rgba(255, 255, 255, 0.65) 52%,
+    rgba(192, 132, 252, 0.35) 57%,
+    transparent 68%
+  );
+  transform: translateX(-100%) rotate(12deg);
+  animation: glareSweep 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes glareSweep {
+  0% { transform: translateX(-115%) rotate(12deg); }
+  55%, 100% { transform: translateX(135%) rotate(12deg); }
+}
+
+@keyframes legendaryPulse {
+  0%, 100% { box-shadow: 0 0 12px rgba(249, 115, 22, 0.55), inset 0 0 10px rgba(250, 204, 21, 0.2); }
+  50% { box-shadow: 0 0 26px rgba(251, 146, 60, 0.95), inset 0 0 16px rgba(254, 240, 138, 0.38); }
+}
+
+@keyframes mythicPulse {
+  0%, 100% { box-shadow: 0 0 14px rgba(34, 211, 238, 0.6), inset 0 0 12px rgba(168, 85, 247, 0.25); }
+  50% { box-shadow: 0 0 28px rgba(34, 211, 238, 1), inset 0 0 18px rgba(232, 121, 249, 0.45); }
+}
+
+.ember-rise-1 { animation: emberRise 2.1s ease-out infinite; }
+.ember-rise-2 { animation: emberRise 2.6s ease-out 0.7s infinite; }
+.ember-rise-3 { animation: emberRise 1.9s ease-out 1.2s infinite; }
+.ember-rise-4 { animation: emberRise 2.4s ease-out 0.35s infinite; }
+
+@keyframes emberRise {
+  0% { transform: translateY(10px) scale(0.5); opacity: 0; }
+  25% { opacity: 1; }
+  85% { opacity: 0.85; }
+  100% { transform: translateY(-22px) scale(1.15); opacity: 0; }
+}
+
+.glare-twinkle {
+  animation: glareTwinkle 1.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes glareTwinkle {
+  0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.65; }
+  50% { transform: scale(1.25) rotate(45deg); opacity: 1; }
+}
