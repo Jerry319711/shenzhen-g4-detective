@@ -675,35 +675,32 @@ export function createStarterLootBag(): {
 }
 
 /**
- * 试炼卷交卷装备爆率引擎：
- * - 60 分以上必掉 1 件（蓝/紫/橙）
- * - 85 分以上大概率出紫装/橙装，16+题大卷双爆！
- * - 95 分以上必爆 1 件极品橙装（18% 升级为太古神话）+ 附赠 1 件紫/橙装！
+ * 试炼卷交卷装备爆率引擎（暗黑珍稀梯度：蓝/紫装日常过渡可分解，橙装稀有难得才有满满成就感！）：
+ * - <60 分：92% 蓝装 / 8% 紫装
+ * - 60~84 分：82% 蓝装 / 17% 紫装 / 1% 珍稀橙装
+ * - 85~94 分：52% 蓝装 / 42% 紫装 / 6% 珍稀橙装
+ * - 95~100 分：14% 蓝装 / 68% 紫装 / 16% 珍稀橙装 / 2% 绝世太古（16+题大卷另赠 1 件蓝/紫过渡装供穿戴或分解）
  */
 export function rollExamLoot(score: number, questionCount: number, paperTitle: string): LootGearInstance[] {
   const drops: LootGearInstance[] = [];
   const source = `试炼卷《${paperTitle.slice(0, 12)}》掉落`;
+  const roll = Math.random();
 
   if (score >= 95) {
-    const r1: LootRarity = Math.random() < 0.18 ? 'mythic' : 'orange';
+    const r1: LootRarity = roll < 0.02 ? 'mythic' : roll < 0.18 ? 'orange' : roll < 0.86 ? 'purple' : 'blue';
     drops.push(generateLootGear(r1, source));
-    const r2: LootRarity = Math.random() < 0.45 ? 'orange' : 'purple';
-    drops.push(generateLootGear(r2, source));
-  } else if (score >= 85) {
-    const roll = Math.random();
-    const r1: LootRarity = roll < 0.08 ? 'mythic' : roll < 0.52 ? 'orange' : 'purple';
-    drops.push(generateLootGear(r1, source));
-    if (questionCount >= 16 || Math.random() < 0.55) {
-      const r2: LootRarity = Math.random() < 0.55 ? 'purple' : 'blue';
+    if (questionCount >= 16) {
+      const r2: LootRarity = Math.random() < 0.35 ? 'purple' : 'blue';
       drops.push(generateLootGear(r2, source));
     }
+  } else if (score >= 85) {
+    const r1: LootRarity = roll < 0.06 ? 'orange' : roll < 0.48 ? 'purple' : 'blue';
+    drops.push(generateLootGear(r1, source));
   } else if (score >= 60) {
-    const roll = Math.random();
-    const r1: LootRarity = roll < 0.16 ? 'orange' : roll < 0.58 ? 'purple' : 'blue';
+    const r1: LootRarity = roll < 0.01 ? 'orange' : roll < 0.18 ? 'purple' : 'blue';
     drops.push(generateLootGear(r1, source));
   } else {
-    // 哪怕没到 60 分，认真交卷也给 1 件蓝装或紫装鼓励，零挫败！
-    const r1: LootRarity = Math.random() < 0.25 ? 'purple' : 'blue';
+    const r1: LootRarity = roll < 0.08 ? 'purple' : 'blue';
     drops.push(generateLootGear(r1, source));
   }
 
@@ -711,19 +708,26 @@ export function rollExamLoot(score: number, questionCount: number, paperTitle: s
 }
 
 /**
- * PK 竞技场获胜战利品爆率
+ * PK 竞技场获胜战利品爆率（日常出蓝/紫装可穿可分解，高段位长盘赛才有珍稀几率出橙装！）
  */
-export function rollPvpLoot(won: boolean, oppRating: number, oppName: string): LootGearInstance | null {
+export function rollPvpLoot(
+  won: boolean,
+  oppRating: number,
+  oppName: string,
+  isMarathon = false
+): LootGearInstance | null {
   if (!won) return null;
-  if (Math.random() > 0.55) return null; // 55% 胜场掉装备！
+  const dropChance = isMarathon ? 0.72 : 0.52;
+  if (Math.random() > dropChance) return null;
+
   const roll = Math.random();
   let rarity: LootRarity = 'blue';
-  if (oppRating >= 1600) {
-    rarity = roll < 0.1 ? 'mythic' : roll < 0.42 ? 'orange' : 'purple';
-  } else if (oppRating >= 1200) {
-    rarity = roll < 0.22 ? 'orange' : roll < 0.68 ? 'purple' : 'blue';
+  if (isMarathon || oppRating >= 1700) {
+    rarity = roll < 0.01 ? 'mythic' : roll < 0.10 ? 'orange' : roll < 0.52 ? 'purple' : 'blue';
+  } else if (oppRating >= 1300) {
+    rarity = roll < 0.05 ? 'orange' : roll < 0.36 ? 'purple' : 'blue';
   } else {
-    rarity = roll < 0.1 ? 'orange' : roll < 0.45 ? 'purple' : 'blue';
+    rarity = roll < 0.02 ? 'orange' : roll < 0.24 ? 'purple' : 'blue';
   }
   return generateLootGear(rarity, `击败 PK 对手【${oppName}】战利品`);
 }

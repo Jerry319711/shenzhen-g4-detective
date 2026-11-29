@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Clock,
   Crown,
-  Flame,
   Globe,
+  PenTool,
   RefreshCw,
-  Shield,
   Sparkles,
   Swords,
   Trophy,
@@ -34,6 +34,7 @@ import {
 } from '../data/lootData';
 import { DetectiveAvatar } from './DetectiveAvatar';
 import { MathVisualizer } from './MathVisualizer';
+import { ScratchpadDrawer } from './ScratchpadDrawer';
 import { ConfettiBurst } from './ConfettiBurst';
 import { sound, speakEnglish } from '../utils/sound';
 
@@ -51,8 +52,17 @@ interface Props {
   onEquipLoot: (uid: string) => void;
 }
 
-const TOTAL_ROUNDS = 5;
-const ROUND_TIME_SEC = 20;
+type MatchLengthMode = 'standard12' | 'marathon16';
+type RankViewScope = 'nearby' | 'top50' | 'paged';
+
+const PAGE_SIZE = 50;
+const ROUND_TIME_SEC = 35; // 深度思考充裕时间（配合 12~16 道中高难题，每局稳稳 5~10 分钟！）
+
+function formatElapsed(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 export const ArenaPvpView: React.FC<Props> = ({
   profile,
@@ -62,16 +72,21 @@ export const ArenaPvpView: React.FC<Props> = ({
 }) => {
   const [subTab, setSubTab] = useState<'pk' | 'rank'>('pk');
   const [rankKind, setRankKind] = useState<LeaderboardKind>('rating');
+  const [rankScope, setRankScope] = useState<RankViewScope>('nearby');
+  const [rankPage, setRankPage] = useState(1);
   const [subjectMode, setSubjectMode] = useState<'mixed' | 'english' | 'math'>('mixed');
+  const [matchLength, setMatchLength] = useState<MatchLengthMode>('standard12');
 
   // 匹配 & 对战状态
   const [matching, setMatching] = useState(false);
   const [rival, setRival] = useState<VirtualPaladin | null>(null);
   const [matchCases, setMatchCases] = useState<DetectiveCase[]>([]);
+  const [maxHp, setMaxHp] = useState(1200);
   const [roundIdx, setRoundIdx] = useState(0);
   const [timeLeft, setTimeLeft] = useState(ROUND_TIME_SEC);
-  const [myHp, setMyHp] = useState(500);
-  const [oppHp, setOppHp] = useState(500);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [myHp, setMyHp] = useState(1200);
+  const [oppHp, setOppHp] = useState(1200);
   const [myScore, setMyScore] = useState(0);
   const [oppScore, setOppScore] = useState(0);
   const [myPicked, setMyPicked] = useState<number | null>(null);
@@ -81,18 +96,21 @@ export const ArenaPvpView: React.FC<Props> = ({
   const [dmgText, setDmgText] = useState('');
   const [oppShake, setOppShake] = useState(false);
   const [missedList, setMissedList] = useState<DetectiveCase[]>([]);
+  const [scratchOpen, setScratchOpen] = useState(false);
 
   // 结算状态
   const [settlement, setSettlement] = useState<{
     record: PvpMatchRecord;
     earnedStars: number;
     earnedXp: number;
+    durationSec: number;
     droppedGear: LootGearInstance | null;
     equippedDrop: boolean;
   } | null>(null);
 
   const oppTimerRef = useRef<number | null>(null);
   const tickRef = useRef<number | null>(null);
+  const matchElapsedRef = useRef<number | null>(null);
 
   const pvp = profile.pvp || { rating: 1000, wins: 0, losses: 0, streak: 0, bestStreak: 0, history: [] };
   const totalGames = pvp.wins + pvp.losses;
@@ -106,8 +124,22 @@ export const ArenaPvpView: React.FC<Props> = ({
     [profile, rankKind]
   );
 
-  // 清理定时器
-  const clearTimers = () => {
+  // 根据视角筛选 1,000 人大榜（我附近 ±15 名 / 全球前 50 / 1000人分页浏览，丝滑不卡顿）
+  const totalPages = Math.ceil(board.totalCount / PAGE_SIZE);
+  const displayedBoardRows = useMemo(() => {
+    if (rankScope === 'top50') return board.rows.slice(0, 50);
+    if (rankScope === 'nearby') {
+      const idx = Math.max(0, board.playerRow.rank - 1);
+      const start = Math.max(0, idx - 15);
+      const end = Math.min(board.rows.length, idx + 16);
+      return board.rows.slice(start, end);
+    }
+    const safePage = Math.max(1, Math.min(totalPages, rankPage));
+    const start = (safePage - 1) * PAGE_SIZE;
+    return board.rows.slice(start, start + PAGE_SIZE);
+  }, [board, rankScope, rankPage, totalPages]);
+
+  const clearRoundTimers = () => {
     if (oppTimerRef.current) {
       window.clearTimeout(oppTimerRef.current);
       oppTimerRef.current = null;
@@ -118,29 +150,68 @@ export const ArenaPvpView: React.FC<Props> = ({
     }
   };
 
-  useEffect(() => () => clearTimers(), []);
+  const clearAllTimers = () => {
+    clearRoundTimers();
+    if (matchElapsedRef.current) {
+      window.clearInterval(matchElapsedRef.current);
+      matchElapsedRef.current = null;
+    }
+  };
 
-  const pickFiveCases = (mode: 'mixed' | 'english' | 'math'): DetectiveCase[] => {
-    const pool = allCases.filter((c) => (mode === 'mixed' ? true : c.subject === mode));
-    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  useEffect(() => () => clearAllTimers(), []);
+
+  /**
+   * 严选 PK 题目池：彻底剔除简单热身题 (difficulty === 1)！
+   * 优先抽难度 3 压轴暗金题（≥ 65%）+ 难度 2 精英进阶题，保证每局 PK 含金量拉满！
+   */
+  const pickHardPkCases = (mode: 'mixed' | 'english' | 'math', count: number): DetectiveCase[] => {
+    const subjectPool = allCases.filter((c) => (mode === 'mixed' ? true : c.subject === mode));
+    const hardPool = subjectPool.filter((c) => c.difficulty === 3).sort(() => Math.random() - 0.5);
+    const midPool = subjectPool.filter((c) => c.difficulty === 2).sort(() => Math.random() - 0.5);
+
+    const pickFromSubject = (sub: 'english' | 'math', need: number): DetectiveCase[] => {
+      const h = hardPool.filter((c) => c.subject === sub);
+      const m = midPool.filter((c) => c.subject === sub);
+      const wantHard = Math.min(h.length, Math.ceil(need * 0.68));
+      const chosen = [...h.slice(0, wantHard), ...m.slice(0, Math.max(0, need - wantHard))];
+      if (chosen.length < need) {
+        const rest = [...h.slice(wantHard), ...m.slice(Math.max(0, need - wantHard))];
+        chosen.push(...rest.slice(0, need - chosen.length));
+      }
+      return chosen.slice(0, need);
+    };
+
     if (mode === 'mixed') {
-      const eng = shuffled.filter((c) => c.subject === 'english').slice(0, 3);
-      const math = shuffled.filter((c) => c.subject === 'math').slice(0, 2);
+      const half = Math.floor(count / 2);
+      const eng = pickFromSubject('english', half);
+      const math = pickFromSubject('math', count - half);
       return [...eng, ...math].sort(() => Math.random() - 0.5);
     }
-    return shuffled.slice(0, TOTAL_ROUNDS);
+
+    const wantHard = Math.min(hardPool.length, Math.ceil(count * 0.68));
+    const chosen = [...hardPool.slice(0, wantHard), ...midPool.slice(0, Math.max(0, count - wantHard))];
+    if (chosen.length < count) {
+      const rest = [...hardPool.slice(wantHard), ...midPool.slice(Math.max(0, count - wantHard))];
+      chosen.push(...rest.slice(0, count - chosen.length));
+    }
+    return chosen.slice(0, count).sort(() => Math.random() - 0.5);
   };
 
   const startBattleWith = (target: VirtualPaladin) => {
-    clearTimers();
+    clearAllTimers();
     sound.playStepSuccess();
-    const picked = pickFiveCases(subjectMode);
+    const totalRounds = matchLength === 'marathon16' ? 16 : 12;
+    const hp = totalRounds * 100;
+    const picked = pickHardPkCases(subjectMode, totalRounds);
+
     setRival(target);
     setMatchCases(picked);
+    setMaxHp(hp);
     setRoundIdx(0);
     setTimeLeft(ROUND_TIME_SEC);
-    setMyHp(500);
-    setOppHp(500);
+    setElapsedSec(0);
+    setMyHp(hp);
+    setOppHp(hp);
     setMyScore(0);
     setOppScore(0);
     setMyPicked(null);
@@ -149,6 +220,7 @@ export const ArenaPvpView: React.FC<Props> = ({
     setRoundDone(false);
     setDmgText('');
     setMissedList([]);
+    setScratchOpen(false);
     setSettlement(null);
     setSubTab('pk');
   };
@@ -163,20 +235,39 @@ export const ArenaPvpView: React.FC<Props> = ({
     }, 650);
   };
 
-  // 每回合倒计时 + 虚拟对手实时作答模拟
+  // 全场已用时间实时计时器
+  useEffect(() => {
+    if (!rival || settlement) {
+      if (matchElapsedRef.current) {
+        window.clearInterval(matchElapsedRef.current);
+        matchElapsedRef.current = null;
+      }
+      return;
+    }
+    matchElapsedRef.current = window.setInterval(() => {
+      setElapsedSec((s) => s + 1);
+    }, 1000);
+    return () => {
+      if (matchElapsedRef.current) {
+        window.clearInterval(matchElapsedRef.current);
+        matchElapsedRef.current = null;
+      }
+    };
+  }, [rival, settlement]);
+
+  // 每回合倒计时 + 虚拟对手实时深度作答模拟
   useEffect(() => {
     if (!rival || settlement || roundDone || matchCases.length === 0) return;
 
-    clearTimers();
+    clearRoundTimers();
     setTimeLeft(ROUND_TIME_SEC);
     setOppState('thinking');
 
-    // 虚拟对手在 avgAnswerSec 附近作答
     const delayMs = Math.max(
-      2600,
+      5500,
       Math.min(
-        (ROUND_TIME_SEC - 2) * 1000,
-        Math.round((rival.avgAnswerSec + (Math.random() * 4 - 2)) * 1000)
+        (ROUND_TIME_SEC - 3) * 1000,
+        Math.round((rival.avgAnswerSec + (Math.random() * 6 - 3)) * 1000)
       )
     );
 
@@ -188,17 +279,16 @@ export const ArenaPvpView: React.FC<Props> = ({
     tickRef.current = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
-          clearTimers();
+          clearRoundTimers();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
 
-    return () => clearTimers();
+    return () => clearRoundTimers();
   }, [rival, roundIdx, settlement, roundDone, matchCases.length]);
 
-  // 当倒计时归零且玩家还没选时，自动结算本回合
   useEffect(() => {
     if (!rival || settlement || roundDone || timeLeft > 0) return;
     resolveRound(-1);
@@ -207,12 +297,11 @@ export const ArenaPvpView: React.FC<Props> = ({
 
   const resolveRound = (choiceIdx: number) => {
     if (!rival || roundDone) return;
-    clearTimers();
+    clearRoundTimers();
     const curCase = matchCases[roundIdx];
     const step = curCase.steps[curCase.steps.length - 1];
     const playerOk = choiceIdx === step.correctIndex;
 
-    // 如果对手还没答完，立刻判定对手本轮结果
     let finalOppOk = oppState === 'correct';
     if (oppState === 'thinking') {
       finalOppOk = Math.random() < rival.accuracy;
@@ -223,17 +312,16 @@ export const ArenaPvpView: React.FC<Props> = ({
     setMyCorrect(playerOk);
     setRoundDone(true);
 
-    // 计算装备战力压制加成（最多 +25 暴击伤）
-    const powerBonus = myPower >= rival.power ? Math.min(25, Math.round((myPower - rival.power) / 40)) : 0;
+    const powerBonus = myPower >= rival.power ? Math.min(25, Math.round((myPower - rival.power) / 45)) : 0;
 
     if (playerOk) {
       sound.playStepSuccess();
-      const speedBonus = timeLeft >= 13 ? 25 : timeLeft >= 8 ? 10 : 0;
-      const dmg = (finalOppOk ? 70 : 120) + speedBonus + powerBonus;
+      const speedBonus = timeLeft >= 20 ? 25 : timeLeft >= 12 ? 10 : 0;
+      const dmg = (finalOppOk ? 75 : 120) + speedBonus + powerBonus;
       setMyScore((s) => s + 1);
       setOppHp((h) => Math.max(0, h - dmg));
       setOppShake(true);
-      setDmgText(speedBonus > 0 ? `⚡ 先手暴击 -${dmg} HP!` : `⚔️ 圣光斩击 -${dmg} HP!`);
+      setDmgText(speedBonus > 0 ? `⚡ 压轴先手暴击 -${dmg} HP!` : `⚔️ 圣光斩击 -${dmg} HP!`);
       window.setTimeout(() => {
         setOppShake(false);
         setDmgText('');
@@ -246,7 +334,7 @@ export const ArenaPvpView: React.FC<Props> = ({
     if (finalOppOk) {
       setOppScore((s) => s + 1);
       const taken = playerOk ? 35 : 95;
-      setMyHp((h) => Math.max(20, h - taken));
+      setMyHp((h) => Math.max(40, h - taken));
     }
   };
 
@@ -260,16 +348,18 @@ export const ArenaPvpView: React.FC<Props> = ({
       return;
     }
 
-    // 5 轮结束，正式结算！平局时剩余血量高（或战力高）者胜
+    clearAllTimers();
     const won = myScore > oppScore || (myScore === oppScore && myHp >= oppHp);
+    const isMarathon = matchCases.length >= 16;
     const ratingDelta = won
-      ? Math.max(18, Math.min(36, 24 + Math.round((rival.rating - pvp.rating) / 40)))
-      : -Math.max(5, Math.min(12, 8 + Math.round((pvp.rating - rival.rating) / 80)));
+      ? Math.max(22, Math.min(44, (isMarathon ? 32 : 26) + Math.round((rival.rating - pvp.rating) / 45)))
+      : -Math.max(5, Math.min(12, 8 + Math.round((pvp.rating - rival.rating) / 85)));
 
-    const droppedGear = rollPvpLoot(won, rival.rating, rival.name);
-    const earnedStars = won ? 18 : 6;
-    const earnedXp = won ? 55 : 25;
-    const rawSp = won ? 25 : 10;
+    // 珍稀爆装机制：日常出蓝/紫装过渡或分解，16 题巅峰赛和高段位才有珍稀几率爆橙装！
+    const droppedGear = rollPvpLoot(won, rival.rating, rival.name, isMarathon);
+    const earnedStars = won ? (isMarathon ? 36 : 26) : (isMarathon ? 12 : 8);
+    const earnedXp = won ? (isMarathon ? 95 : 70) : 35;
+    const rawSp = won ? (isMarathon ? 40 : 30) : 12;
 
     const record: PvpMatchRecord = {
       id: `pvp_${Date.now()}`,
@@ -301,6 +391,7 @@ export const ArenaPvpView: React.FC<Props> = ({
       record,
       earnedStars,
       earnedXp,
+      durationSec: elapsedSec,
       droppedGear,
       equippedDrop: false,
     });
@@ -308,11 +399,10 @@ export const ArenaPvpView: React.FC<Props> = ({
 
   // ================= 现场 PK 结算面板 =================
   if (rival && settlement) {
-    const { record, earnedStars, earnedXp, droppedGear, equippedDrop } = settlement;
+    const { record, earnedStars, earnedXp, durationSec, droppedGear, equippedDrop } = settlement;
     const rarityMeta = droppedGear ? LOOT_RARITY_META[droppedGear.rarity] : null;
-    const nextWins = pvp.wins;
     const nextTotal = pvp.wins + pvp.losses;
-    const nextWinRate = nextTotal > 0 ? Math.round((nextWins / nextTotal) * 100) : 0;
+    const nextWinRate = nextTotal > 0 ? Math.round((pvp.wins / nextTotal) * 100) : 0;
 
     return (
       <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -320,7 +410,7 @@ export const ArenaPvpView: React.FC<Props> = ({
         <div className="card card-warm" style={{ textAlign: 'center', padding: '26px 20px' }}>
           <div style={{ marginBottom: 10 }}>
             <span className="stamp-closed">
-              {record.won ? '🏆 竞技场斩杀胜利！' : '🛡️ 虽败犹荣 · 越战越勇！'}
+              {record.won ? '🏆 硬核排位斩杀胜利！' : '🛡️ 虽败犹荣 · 越战越勇！'}
             </span>
           </div>
 
@@ -334,7 +424,9 @@ export const ArenaPvpView: React.FC<Props> = ({
                 size={104}
               />
               <div style={{ fontWeight: 900, fontSize: 15, color: '#FDE68A' }}>{profile.nickname}</div>
-              <div style={{ fontSize: 22, fontWeight: 900, color: '#34D399' }}>{record.myScore} 分</div>
+              <div style={{ fontSize: 22, fontWeight: 900, color: '#34D399' }}>
+                {record.myScore} / {matchCases.length}
+              </div>
             </div>
 
             <div style={{ fontSize: 24, fontWeight: 900, color: '#F59E0B' }}>VS</div>
@@ -349,7 +441,9 @@ export const ArenaPvpView: React.FC<Props> = ({
               <div style={{ fontWeight: 900, fontSize: 15, color: '#FCA5A5' }}>
                 {rival.flag} {rival.name}
               </div>
-              <div style={{ fontSize: 22, fontWeight: 900, color: '#FDBA74' }}>{record.oppScore} 分</div>
+              <div style={{ fontSize: 22, fontWeight: 900, color: '#FDBA74' }}>
+                {record.oppScore} / {matchCases.length}
+              </div>
             </div>
           </div>
 
@@ -374,14 +468,14 @@ export const ArenaPvpView: React.FC<Props> = ({
             <span style={{ color: '#60A5FA' }}>📊 总胜率 {nextWinRate}%</span>
             <span style={{ color: '#FDE047' }}>⭐ +{earnedStars}</span>
             <span style={{ color: '#C084FC' }}>⚡ +{earnedXp} XP</span>
+            <span style={{ color: '#94A3B8' }}>⏱ 鏖战 {formatElapsed(durationSec)}</span>
           </div>
 
-          {/* 竞技场战利品掉装光柱卡 */}
           {droppedGear && rarityMeta && (
             <div
               className="loot-beam-card"
               style={{
-                maxWidth: 460,
+                maxWidth: 480,
                 margin: '0 auto 16px',
                 border: `2px solid ${rarityMeta.border}`,
                 boxShadow: rarityMeta.glow,
@@ -424,7 +518,7 @@ export const ArenaPvpView: React.FC<Props> = ({
             <div
               style={{
                 textAlign: 'left',
-                maxWidth: 580,
+                maxWidth: 620,
                 margin: '0 auto 16px',
                 background: '#120F18',
                 border: '1.5px solid #453953',
@@ -433,7 +527,7 @@ export const ArenaPvpView: React.FC<Props> = ({
               }}
             >
               <div style={{ fontWeight: 900, fontSize: 14, color: '#FDBA74', marginBottom: 6 }}>
-                💡 赛后复盘秘籍（已自动收入复仇通缉榜，下次绝不再错！）：
+                💡 本场高难错题复盘（已自动收入复仇通缉榜）：
               </div>
               {missedList.map((mc) => (
                 <div key={mc.id} style={{ fontSize: 13, color: '#E2E8F0', marginBottom: 6 }}>
@@ -458,7 +552,7 @@ export const ArenaPvpView: React.FC<Props> = ({
                 setSubTab('rank');
               }}
             >
-              <Globe size={16} /> 查看最新全球排名
+              <Globe size={16} /> 查看全球 {board.totalCount} 人最新排名
             </button>
           </div>
         </div>
@@ -466,10 +560,11 @@ export const ArenaPvpView: React.FC<Props> = ({
     );
   }
 
-  // ================= 现场 5 回合实时 PK 战斗画面 =================
+  // ================= 现场 12~16 回合深度高难 PK 战斗画面 =================
   if (rival && matchCases[roundIdx]) {
     const curCase = matchCases[roundIdx];
     const step = curCase.steps[curCase.steps.length - 1];
+    const totalRounds = matchCases.length;
 
     return (
       <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -477,24 +572,32 @@ export const ArenaPvpView: React.FC<Props> = ({
           <button
             className="btn-soft"
             onClick={() => {
-              clearTimers();
+              clearAllTimers();
               setRival(null);
             }}
           >
             <ArrowLeft size={16} /> 撤出竞技场
           </button>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span className="pill pill-amber">⚔️ 第 {roundIdx + 1} / {TOTAL_ROUNDS} 回合</span>
+          <div style={{ display: 'flex', gap: 7, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span className="pill pill-amber">⚔️ 第 {roundIdx + 1} / {totalRounds} 题</span>
+            <span className="pill pill-purple">
+              <Clock size={12} /> 已战 {formatElapsed(elapsedSec)}
+            </span>
             <span
               className="pill"
               style={{
-                background: timeLeft <= 5 ? 'rgba(220,38,38,0.35)' : 'rgba(37,99,235,0.28)',
-                color: timeLeft <= 5 ? '#FCA5A5' : '#93C5FD',
-                border: `1px solid ${timeLeft <= 5 ? '#EF4444' : '#3B82F6'}`,
+                background: timeLeft <= 7 ? 'rgba(220,38,38,0.35)' : 'rgba(37,99,235,0.28)',
+                color: timeLeft <= 7 ? '#FCA5A5' : '#93C5FD',
+                border: `1px solid ${timeLeft <= 7 ? '#EF4444' : '#3B82F6'}`,
               }}
             >
-              ⏱ {timeLeft}s
+              ⏱ 本题剩余 {timeLeft}s
             </span>
+            {curCase.subject === 'math' && (
+              <button className="btn-soft" style={{ padding: '5px 11px', fontSize: 12.5 }} onClick={() => setScratchOpen(true)}>
+                <PenTool size={14} /> 打草稿
+              </button>
+            )}
           </div>
         </div>
 
@@ -502,7 +605,6 @@ export const ArenaPvpView: React.FC<Props> = ({
         <div className="combat-arena" style={{ borderColor: '#F59E0B' }}>
           {dmgText && <div className="dmg-popup">{dmgText}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'center' }}>
-            {/* 我方圣骑士 */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <DetectiveAvatar
                 mood={myCorrect === true ? 'celebrating' : myCorrect === false ? 'encouraging' : 'happy'}
@@ -516,17 +618,16 @@ export const ArenaPvpView: React.FC<Props> = ({
                   {profile.nickname}（战力 {myPower}）
                 </div>
                 <div className="hp-bar-shell" style={{ height: 13, marginTop: 4 }}>
-                  <div className="hp-bar-fill" style={{ width: `${Math.round((myHp / 500) * 100)}%`, background: 'linear-gradient(90deg, #059669, #34D399)' }} />
+                  <div className="hp-bar-fill" style={{ width: `${Math.round((myHp / maxHp) * 100)}%`, background: 'linear-gradient(90deg, #059669, #34D399)' }} />
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 800, color: '#6EE7B7', marginTop: 3 }}>
-                  已得分：{myScore} · HP {myHp}/500
+                  已得 {myScore} 分 · HP {myHp}/{maxHp}
                 </div>
               </div>
             </div>
 
             <div style={{ textAlign: 'center', fontWeight: 900, fontSize: 20, color: '#FACC15' }}>VS</div>
 
-            {/* 虚拟对手圣骑士 */}
             <div
               className={oppShake ? 'monster-hit' : undefined}
               style={{ display: 'flex', alignItems: 'center', gap: 10, flexDirection: 'row-reverse' }}
@@ -542,11 +643,11 @@ export const ArenaPvpView: React.FC<Props> = ({
                   {rival.flag} {rival.name}（战力 {rival.power}）
                 </div>
                 <div className="hp-bar-shell" style={{ height: 13, marginTop: 4 }}>
-                  <div className="hp-bar-fill" style={{ width: `${Math.round((oppHp / 500) * 100)}%` }} />
+                  <div className="hp-bar-fill" style={{ width: `${Math.round((oppHp / maxHp) * 100)}%` }} />
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 800, color: '#FDBA74', marginTop: 3 }}>
                   {oppState === 'thinking'
-                    ? '🤔 对手正在读题思考…'
+                    ? '🤔 对手正在认真演算…'
                     : oppState === 'correct'
                     ? `⚡ 对手已出招（得分 ${oppScore}）`
                     : `💨 对手答错啦！（得分 ${oppScore}）`}
@@ -556,16 +657,22 @@ export const ArenaPvpView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* 题目作答区 */}
+        {/* 题目作答区（仅中高难题！） */}
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <div>
-              <span className={`pill ${curCase.subject === 'english' ? 'pill-blue' : 'pill-green'}`}>
-                {curCase.subject === 'english' ? '🇬🇧 英语语法 PK' : '🧮 数学逻辑 PK'} · {curCase.textbookRef}
-              </span>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <span className={`pill ${curCase.subject === 'english' ? 'pill-blue' : 'pill-green'}`}>
+                  {curCase.subject === 'english' ? '🇬🇧 英语高难 PK' : '🧮 数学压轴 PK'} · {curCase.textbookRef}
+                </span>
+                <span className={`pill ${curCase.difficulty === 3 ? 'pill-orange' : 'pill-purple'}`}>
+                  {curCase.difficulty === 3 ? '🔥 暗金压轴首领题' : '⚡ 精英进阶题'}
+                </span>
+              </div>
               <h3 style={{ margin: '6px 0 0', fontSize: 19, fontWeight: 900, color: '#FDE68A' }}>
                 {curCase.title}
               </h3>
+              <div style={{ fontSize: 13, color: '#B6A995', marginTop: 2 }}>{curCase.storyIntro}</div>
             </div>
             {curCase.readAloudText && (
               <button className="btn-soft" onClick={() => speakEnglish(curCase.readAloudText!)}>
@@ -589,7 +696,7 @@ export const ArenaPvpView: React.FC<Props> = ({
           )}
 
           <div style={{ fontSize: 16, fontWeight: 800, color: '#FEF3C7' }}>
-            🎯 {step.prompt}
+            🎯 {curCase.steps.length > 1 ? `综合决胜：${step.prompt.replace(/^第[二三]步（.*?）：|^第[二三]步：/, '')}` : step.prompt}
           </div>
 
           <div className="option-grid">
@@ -629,24 +736,26 @@ export const ArenaPvpView: React.FC<Props> = ({
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 900, fontSize: 15, color: myCorrect ? '#6EE7B7' : '#FDBA74' }}>
                   {myCorrect
-                    ? '⚔️ 漂亮！圣光精准命中对手！'
+                    ? '⚔️ 漂亮！成功攻破高难题，重创对手！'
                     : `🛡️ 圣盾格挡！正确答案是【${step.options[step.correctIndex]}】`}
                 </div>
                 <div style={{ fontSize: 13, color: '#F5EFE4', marginTop: 4 }}>
-                  📜 口诀：{curCase.goldenRule}
+                  📜 核心思路：{curCase.goldenRule}
                 </div>
               </div>
               <button className="btn-primary" onClick={handleNextRound}>
-                {roundIdx < matchCases.length - 1 ? '下一回合 →' : '查看 PK 胜负与爆装！'}
+                {roundIdx < totalRounds - 1 ? `下一题 (${roundIdx + 2}/${totalRounds}) →` : '查看 PK 胜负与爆装！'}
               </button>
             </div>
           )}
         </div>
+
+        <ScratchpadDrawer open={scratchOpen} onClose={() => setScratchOpen(false)} />
       </div>
     );
   }
 
-  // ================= 主界面：PK 竞技场大厅 & 全球虚拟排行榜 =================
+  // ================= 主界面：PK 竞技场大厅 & 全球 121 人虚拟排行榜 =================
   return (
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* 顶部全球排名与 PK 战绩总览横幅 */}
@@ -672,11 +781,11 @@ export const ArenaPvpView: React.FC<Props> = ({
           <div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
               <span className="pill pill-amber">{myTier.badge} {myTier.title}</span>
-              <span className="pill pill-purple">🌍 全球第 #{board.playerRow.rank} 名</span>
+              <span className="pill pill-purple">🌍 全球第 #{board.playerRow.rank} / {board.totalCount} 名</span>
               <span className="pill pill-green">超越全球 {board.beatPct}% 圣骑士</span>
             </div>
             <h2 style={{ margin: '2px 0', fontSize: 22, fontWeight: 900, color: '#FDE68A' }}>
-              庇护所全球 PK 竞技场 & 世界天梯榜
+              庇护所全球 PK 竞技场 & 1000 人世界天梯榜
             </h2>
             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13.5, fontWeight: 800, color: '#D6C7B2', marginTop: 4 }}>
               <span>🏆 天梯分：<strong style={{ color: '#FDE047' }}>{pvp.rating}</strong></span>
@@ -688,7 +797,7 @@ export const ArenaPvpView: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* 双页签切换：实时 PK 对决 / 全球排名榜 */}
+      {/* 双页签切换 */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button
           className="btn-soft"
@@ -701,7 +810,7 @@ export const ArenaPvpView: React.FC<Props> = ({
           }}
           onClick={() => setSubTab('pk')}
         >
-          <Swords size={16} /> 现场实时 PK 对决
+          <Swords size={16} /> 现场硬核 PK 对决（5~10分钟）
         </button>
         <button
           className="btn-soft"
@@ -714,11 +823,11 @@ export const ArenaPvpView: React.FC<Props> = ({
           }}
           onClick={() => setSubTab('rank')}
         >
-          <Globe size={16} /> 全球圣骑士排行榜（Top 33）
+          <Globe size={16} /> 全球圣骑士排行榜（Top {board.totalCount}）
         </button>
       </div>
 
-      {/* ================= Tab 1: 现场实时 PK 大厅 ================= */}
+      {/* ================= Tab 1: 现场硬核 PK 大厅 ================= */}
       {subTab === 'pk' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div
@@ -731,18 +840,49 @@ export const ArenaPvpView: React.FC<Props> = ({
             }}
           >
             <div style={{ fontSize: 13, fontWeight: 800, color: '#FCA5A5', marginBottom: 6 }}>
-              ⚔️ 5 题快节奏实时对决 · 装备战力触发暴击压制 · 胜场 55% 概率爆蓝/紫/橙装！
+              🔥 零水题！只抽深圳四年级「精英进阶 & 暗金压轴」高难题 · 内置电子草稿纸 · 每题 35 秒深度思考！
             </div>
             <h3 style={{ margin: '0 0 14px', fontSize: 22, fontWeight: 900, color: '#FDE68A' }}>
-              选择你的 PK 竞技场专场
+              配置你的硬核 PK 排位赛
             </h3>
 
+            {/* 赛制时长选择（5~10分钟） */}
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+              <button
+                type="button"
+                className="btn-soft"
+                style={{
+                  background: matchLength === 'standard12' ? '#D97706' : '#1E182B',
+                  borderColor: matchLength === 'standard12' ? '#FACC15' : '#453953',
+                  color: matchLength === 'standard12' ? '#1C1008' : '#FDE68A',
+                  padding: '9px 14px',
+                }}
+                onClick={() => setMatchLength('standard12')}
+              >
+                ⚔️ 12 题标准排位（约 5~7 分钟 · 1200 HP）
+              </button>
+              <button
+                type="button"
+                className="btn-soft"
+                style={{
+                  background: matchLength === 'marathon16' ? '#D97706' : '#1E182B',
+                  borderColor: matchLength === 'marathon16' ? '#FACC15' : '#453953',
+                  color: matchLength === 'marathon16' ? '#1C1008' : '#FDE68A',
+                  padding: '9px 14px',
+                }}
+                onClick={() => setMatchLength('marathon16')}
+              >
+                👑 16 题巅峰大师赛（约 8~10 分钟 · 紫装高产 / 珍稀掉橙）
+              </button>
+            </div>
+
+            {/* 科目选择 */}
             <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
               {(
                 [
-                  { id: 'mixed', label: '🏆 英数全能（推荐）' },
-                  { id: 'english', label: '🇬🇧 英语语法专场' },
-                  { id: 'math', label: '🧮 数学逻辑专场' },
+                  { id: 'mixed', label: '🏆 英数全能高难（推荐）' },
+                  { id: 'english', label: '🇬🇧 英语压轴陷阱专场' },
+                  { id: 'math', label: '🧮 数学奥数逻辑专场' },
                 ] as const
               ).map((m) => (
                 <button
@@ -768,16 +908,16 @@ export const ArenaPvpView: React.FC<Props> = ({
               onClick={handleQuickMatch}
             >
               {matching ? (
-                <>🔍 正在全球服务器匹配同段位圣骑士...</>
+                <>🔍 正在全球 1000 名圣骑士中匹配同段位对手...</>
               ) : (
                 <>
-                  <Zap size={19} /> 极速匹配同段位对手，现场开打！
+                  <Zap size={19} /> 匹配同段位对手，开启 {matchLength === 'marathon16' ? '16 题巅峰' : '12 题硬核'} PK！
                 </>
               )}
             </button>
 
             <p style={{ margin: '12px 0 0', fontSize: 12.5, color: '#B6A995' }}>
-              💡 也可以切到「🌍 全球圣骑士排行榜」直接点名挑战任意国家的四年级高手！
+              💡 也可切换「🌍 全球圣骑士排行榜（Top 1000）」直接点名挑战排名靠前的全球高手一路超车！
             </p>
           </div>
 
@@ -788,11 +928,11 @@ export const ArenaPvpView: React.FC<Props> = ({
             </h3>
             {(pvp.history || []).length === 0 ? (
               <div style={{ fontSize: 13.5, color: '#B6A995', padding: '10px 0' }}>
-                还没有 PK 记录！点上方红色按钮立刻匹配你的第一位全球对手吧！
+                还没有 PK 记录！点上方红色按钮立刻开启你的第一场 12 题硬核排位赛吧！
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {pvp.history.slice(0, 8).map((h) => (
+                {pvp.history.slice(0, 10).map((h) => (
                   <div
                     key={h.id}
                     style={{
@@ -834,12 +974,12 @@ export const ArenaPvpView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* ================= Tab 2: 全球虚拟圣骑士排行榜 ================= */}
+      {/* ================= Tab 2: 全球 121 人虚拟圣骑士排行榜 ================= */}
       {subTab === 'rank' && (
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, color: '#FDE68A', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Crown size={20} color="#FACC15" /> 庇护所全球四年级圣骑士榜单
+              <Crown size={20} color="#FACC15" /> 全球 {board.totalCount} 名四年级圣骑士榜单
             </h3>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {(
@@ -868,8 +1008,63 @@ export const ArenaPvpView: React.FC<Props> = ({
             </div>
           </div>
 
+          {/* 快捷视角切换：我附近 / Top 50 / 1000 人分页全览 */}
+          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+              {(
+                [
+                  { id: 'nearby', label: `📍 我附近对手（#${Math.max(1, board.playerRow.rank - 15)} ~ #${Math.min(board.totalCount, board.playerRow.rank + 15)}）` },
+                  { id: 'top50', label: '👑 全球巅峰 Top 50' },
+                  { id: 'paged', label: `🌍 分页浏览全部 ${board.totalCount} 人` },
+                ] as { id: RankViewScope; label: string }[]
+              ).map((sc) => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  className="btn-soft"
+                  style={{
+                    padding: '5px 11px',
+                    fontSize: 12,
+                    background: rankScope === sc.id ? '#2563EB' : '#161220',
+                    color: rankScope === sc.id ? '#FFFFFF' : '#CBD5E1',
+                    borderColor: rankScope === sc.id ? '#60A5FA' : '#3B304D',
+                  }}
+                  onClick={() => setRankScope(sc.id)}
+                >
+                  {sc.label}
+                </button>
+              ))}
+            </div>
+
+            {rankScope === 'paged' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800 }}>
+                <button
+                  type="button"
+                  className="btn-soft"
+                  style={{ padding: '4px 9px', fontSize: 12 }}
+                  disabled={rankPage <= 1}
+                  onClick={() => setRankPage((p) => Math.max(1, p - 1))}
+                >
+                  ← 上 50 名
+                </button>
+                <span style={{ color: '#FDE68A' }}>
+                  第 {(rankPage - 1) * PAGE_SIZE + 1}~{Math.min(board.totalCount, rankPage * PAGE_SIZE)} 名 ({rankPage}/{totalPages})
+                </span>
+                <button
+                  type="button"
+                  className="btn-soft"
+                  style={{ padding: '4px 9px', fontSize: 12 }}
+                  disabled={rankPage >= totalPages}
+                  onClick={() => setRankPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  下 50 名 →
+                </button>
+              </div>
+            )}
+          </div>
+
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {board.rows.map((row) => {
+            {displayedBoardRows.map((row) => {
               const medal = row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : `#${row.rank}`;
               const tier = getPvpRankTier(row.rating);
               return (
@@ -894,10 +1089,10 @@ export const ArenaPvpView: React.FC<Props> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <div
                       style={{
-                        width: 34,
+                        width: 40,
                         textAlign: 'center',
                         fontWeight: 900,
-                        fontSize: row.rank <= 3 ? 22 : 14,
+                        fontSize: row.rank <= 3 ? 22 : 13.5,
                         color: row.isPlayer ? '#FDE047' : '#D6C7B2',
                       }}
                     >

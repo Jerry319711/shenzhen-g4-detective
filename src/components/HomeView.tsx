@@ -176,16 +176,16 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
                 <Globe size={22} />
               </div>
               <div>
-                <div style={{ fontSize: 18, fontWeight: 900, color: '#FBCFE8' }}>全球 PK 竞技场 & 排名榜</div>
+                <div style={{ fontSize: 18, fontWeight: 900, color: '#FBCFE8' }}>全球 PK 竞技场 & 1000 人排名榜</div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#FDE047' }}>
-                  全球第 #{globalBoard.playerRow.rank} 名 · 胜率 {pvpWinRate}%（{pvp.wins}胜{pvp.losses}负）
+                  全球第 #{globalBoard.playerRow.rank} / {globalBoard.totalCount} 名 · 胜率 {pvpWinRate}%
                 </div>
               </div>
             </div>
             <span className="pill pill-amber">🏆 {pvp.rating} 分</span>
           </div>
           <p style={{ margin: 0, fontSize: 13.5, color: '#E2E8F0', fontWeight: 600 }}>
-            5 题现场匹配全球四年级圣骑士实时 PK！比胜率、冲世界天梯、赢局高爆紫/橙极品神装！
+            12~16 题高难压轴现场 PK（5~10 分钟零水题！）挑战全球 1000 位圣骑士冲榜、争珍稀橙装！
           </p>
         </button>
 

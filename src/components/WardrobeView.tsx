@@ -144,6 +144,20 @@ export const WardrobeView: React.FC<Props> = ({
     [gearBag, equippedUidSet]
   );
 
+  // 低等级/低战力未穿戴的蓝装+紫装一键分解（自动保护已穿戴、已锁定以及所有珍稀橙装/太古神装！）
+  const salvageableLowTierUids = useMemo(
+    () =>
+      gearBag
+        .filter((g) => {
+          if (equippedUidSet.has(g.uid) || g.locked) return false;
+          if (g.rarity === 'orange' || g.rarity === 'mythic') return false;
+          const worn = equippedLootMap[g.slot];
+          return g.rarity === 'blue' || (worn ? g.power <= worn.power : false);
+        })
+        .map((g) => g.uid),
+    [gearBag, equippedUidSet, equippedLootMap]
+  );
+
   const popToast = (msg: string, confetti = false) => {
     setToastMsg(msg);
     if (confetti) {
@@ -393,14 +407,15 @@ export const WardrobeView: React.FC<Props> = ({
                     type="button"
                     className="btn-soft"
                     style={{ padding: '5px 10px', fontSize: 12, borderColor: '#EA580C', color: '#FDBA74' }}
-                    disabled={salvageableBlueUids.length === 0}
+                    disabled={salvageableLowTierUids.length === 0}
                     onClick={() => {
-                      const res = onSalvageLoot(salvageableBlueUids);
+                      const res = onSalvageLoot(salvageableLowTierUids);
                       sound.playUnlock();
-                      popToast(`🔥 铁匠炉一键分解 ${res.count} 件多余蓝装，换得 ⭐+${res.stars}、🧩+${res.shards} 碎片！`);
+                      popToast(`🔥 铁匠炉一键分解 ${res.count} 件低阶蓝/紫装，换得 ⭐+${res.stars}、🧩+${res.shards} 碎片！`);
                     }}
+                    title={`含 ${salvageableBlueUids.length} 件多余蓝装及低于当前战力的未锁定紫装，橙装与已锁定装备永久受保护`}
                   >
-                    <Trash2 size={13} /> 分解多余蓝装 ({salvageableBlueUids.length})
+                    <Trash2 size={13} /> 分解低阶蓝/紫装 ({salvageableLowTierUids.length})
                   </button>
                 </div>
               )}

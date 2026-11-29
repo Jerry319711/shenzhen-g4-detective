@@ -128,7 +128,7 @@ export const ExamView: React.FC<Props> = ({
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
                 <span className="pill pill-orange">📝 {EXAM_PAPERS.length} 套深圳四年级秘境试炼卷</span>
-                <span className="pill pill-purple">✨ 交卷必爆蓝/紫/橙极品装备（85+高爆橙装！）</span>
+                <span className="pill pill-purple">✨ 交卷必掉装备（蓝/紫日常过渡可分解 · 95+高分珍稀爆橙装！）</span>
                 <span className="pill pill-blue">已通关 {completedPaperCount}/{EXAM_PAPERS.length} 套</span>
               </div>
               <h2 style={{ margin: '4px 0 4px', fontSize: 22, fontWeight: 900, color: '#FDE68A' }}>

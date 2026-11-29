@@ -398,7 +398,7 @@ export function App() {
         const shardGain = 1 + Math.floor(Math.random() * 3);
         next.skinShards = (next.skinShards || 0) + shardGain;
         if (roll < 0.45) {
-          const g = generateLootGear(roll < 0.12 ? 'purple' : 'blue', '青铜探案盲盒');
+          const g = generateLootGear(roll < 0.06 ? 'purple' : 'blue', '青铜探案盲盒');
           next.gearBag = [g, ...next.gearBag];
           resultText = `爆出 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🧩 ${shardGain} 碎片！`;
         } else if (roll < 0.78) {
@@ -412,37 +412,37 @@ export function App() {
       } else if (boxId === 'box_silver') {
         const shardGain = 3 + Math.floor(Math.random() * 3);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        const g = generateLootGear(roll < 0.14 ? 'orange' : roll < 0.65 ? 'purple' : 'blue', '白银装备盲盒');
+        const g = generateLootGear(roll < 0.02 ? 'orange' : roll < 0.30 ? 'purple' : 'blue', '白银装备盲盒');
         next.gearBag = [g, ...next.gearBag];
         inv.item_double_star = (inv.item_double_star || 0) + 1;
         resultText = `⚔️ 银光爆装！获得 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🧪 双倍药水×1 + 🧩 ${shardGain} 碎片！`;
       } else if (boxId === 'box_gold') {
         const shardGain = 6 + Math.floor(Math.random() * 5);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        if (roll < 0.22 && unownedShopSkins.length > 0) {
+        if (roll < 0.14 && unownedShopSkins.length > 0) {
           const sk = unownedShopSkins[Math.floor(Math.random() * unownedShopSkins.length)];
           next.unlockedSkinIds.push(sk.id);
           next.equippedSkinId = sk.id;
           resultText = `🌟 暗金冲天光柱！！欧皇直出全身套装【${sk.emoji} ${sk.name}】 + 🧩 ${shardGain} 碎片！`;
         } else {
-          const g = generateLootGear(roll < 0.55 ? 'orange' : 'purple', '黄金套装盲盒');
+          const g = generateLootGear(roll < 0.28 ? 'orange' : 'purple', '黄金套装盲盒');
           next.gearBag = [g, ...next.gearBag];
           next.treats = (next.treats || 0) + 3;
-          resultText = `🔥 金光闪耀！爆出极品 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🔮 3 圣光精粹 + 🧩 ${shardGain} 碎片！`;
+          resultText = `🔥 金光闪耀！爆出 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🔮 3 圣光精粹 + 🧩 ${shardGain} 碎片！`;
         }
       } else {
         const shardGain = 12 + Math.floor(Math.random() * 7);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        if (roll < 0.4 && unownedShopSkins.length > 0) {
+        if (roll < 0.18 && unownedShopSkins.length > 0) {
           const sk = unownedShopSkins[Math.floor(Math.random() * unownedShopSkins.length)];
           next.unlockedSkinIds.push(sk.id);
           next.equippedSkinId = sk.id;
           resultText = `🌌 太古紫光降临！！直出顶级全身套装【${sk.emoji} ${sk.name}】 + 🧩 ${shardGain} 碎片！`;
         } else {
-          const g = generateLootGear(roll < 0.35 ? 'mythic' : 'orange', '传说神话盲盒');
+          const g = generateLootGear(roll < 0.24 ? 'mythic' : roll < 0.50 ? 'orange' : 'purple', '传说神话盲盒');
           next.gearBag = [g, ...next.gearBag];
           inv.item_boss_bomb = (inv.item_boss_bomb || 0) + 2;
-          resultText = `🌌 太古神装爆出！【${g.emoji} ${g.name}】(${LOOT_RARITY_META[g.rarity].short} · 战力 ${g.power}) + 💣 暴击弹×2 + 🧩 ${shardGain} 碎片！`;
+          resultText = `🌌 神话箱爆装！【${g.emoji} ${g.name}】(${LOOT_RARITY_META[g.rarity].short} · 战力 ${g.power}) + 💣 暴击弹×2 + 🧩 ${shardGain} 碎片！`;
         }
       }
 
@@ -550,7 +550,11 @@ export function App() {
       const inv = { ...(prev.inventory || {}) };
       const dropBox: PropItemId = chap.order >= 5 ? 'box_mythic' : chap.order >= 3 ? 'box_gold' : 'box_silver';
       inv[dropBox] = (inv[dropBox] || 0) + 1;
-      const bossGear = generateLootGear(chap.order >= 4 ? 'orange' : 'purple', `讨伐世界 BOSS【${chap.bossName}】`);
+      const bossRarity =
+        chap.order >= 5
+          ? Math.random() < 0.25 ? 'orange' : 'purple'
+          : Math.random() < 0.10 ? 'orange' : 'purple';
+      const bossGear = generateLootGear(bossRarity, `讨伐世界 BOSS【${chap.bossName}】`);
       const spRes = applyCappedGrindSp(prev, 40);
 
       return {
