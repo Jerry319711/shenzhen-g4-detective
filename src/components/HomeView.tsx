@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, BookOpen, Calculator, ClipboardCheck, Compass, Crown, Gift, Play, Sparkles, Swords, Target, Wand2 } from 'lucide-react';
+import { BookOpen, Calculator, ClipboardCheck, Compass, Crown, Gift, Globe, Sparkles, Swords, Target, Wand2 } from 'lucide-react';
 import { DetectiveCase, LearnerProfile } from '../types';
 import { DetectiveAvatar } from './DetectiveAvatar';
 import { getRankForStars } from '../data/rewards';
@@ -7,13 +7,15 @@ import { ADVENTURE_CHAPTERS, KNOWLEDGE_CARDS, getLevelFromXp } from '../data/rpg
 import { SKILL_META } from '../data/curriculum';
 import { EXAM_PAPERS } from '../data/exams';
 import { getSeasonTierInfo, getTotalBoxesInInventory } from '../data/seasonData';
+import { computeHeroPower, getEquippedLootMap } from '../data/lootData';
+import { buildGlobalLeaderboard } from '../data/arenaData';
 import { computeSkillMastery } from '../utils/storage';
 
 interface Props {
   profile: LearnerProfile;
   allCases: DetectiveCase[];
   onStartCase: (c: DetectiveCase) => void;
-  onNavigate: (tab: 'season' | 'map' | 'english' | 'math' | 'exams' | 'fugitive' | 'wardrobe' | 'tutor') => void;
+  onNavigate: (tab: 'arena' | 'season' | 'map' | 'english' | 'math' | 'exams' | 'fugitive' | 'wardrobe' | 'tutor') => void;
 }
 
 export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNavigate }) => {
@@ -26,6 +28,12 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
   const cardsOwned = (profile.collectedCardIds || []).length;
   const seasonInfo = getSeasonTierInfo(profile.seasonPoints || 0);
   const totalBoxes = getTotalBoxesInInventory(profile.inventory);
+  const heroPower = computeHeroPower(profile);
+  const equippedLootMap = getEquippedLootMap(profile);
+  const globalBoard = buildGlobalLeaderboard(profile, 'rating');
+  const pvp = profile.pvp || { rating: 1000, wins: 0, losses: 0, streak: 0, bestStreak: 0, history: [] };
+  const pvpTotal = pvp.wins + pvp.losses;
+  const pvpWinRate = pvpTotal > 0 ? Math.round((pvp.wins / pvpTotal) * 100) : 0;
 
   const mastery = computeSkillMastery(
     profile.attempts,
@@ -73,6 +81,7 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
                 mood={dailyDone >= profile.dailyGoal ? 'celebrating' : 'happy'}
                 skinId={profile.equippedSkinId}
                 equippedGear={profile.equippedGear}
+                equippedLoot={equippedLootMap}
                 size={112}
               />
               <button
@@ -81,14 +90,15 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
                 style={{ padding: '4px 10px', fontSize: 12 }}
                 onClick={() => onNavigate('wardrobe')}
               >
-                🛡️ 换套装 / 拆盲盒
+                🎒 8部位装备 / 背包
               </button>
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                 <span className="pill pill-purple">Lv.{lvl.level}</span>
-                <span className="pill pill-amber">{rank.current.badge} {rank.current.title}</span>
-                <span className="pill pill-blue">🧩 {profile.skinShards || 0} 碎片</span>
+                <span className="pill pill-orange">⚔️ 战力 {heroPower}</span>
+                <span className="pill pill-amber">🌍 全球 #{globalBoard.playerRow.rank}</span>
+                <span className="pill pill-blue">{rank.current.badge} {rank.current.title}</span>
               </div>
               <div className="speech-bubble">{greetingText}</div>
             </div>
@@ -150,40 +160,62 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
         </div>
       </div>
 
-      {/* S1 赛季通行证高亮横幅 */}
-      <button
-        className="card"
-        onClick={() => onNavigate('season')}
-        style={{
-          textAlign: 'left',
-          background: 'linear-gradient(115deg, #26143D, #1B1733 55%, #0D3342)',
-          borderColor: '#F59E0B',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 14,
-          flexWrap: 'wrap',
-          padding: '15px 18px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 220 }}>
-          <div style={{ width: 46, height: 46, borderRadius: 12, background: 'linear-gradient(135deg, #FACC15, #D97706)', color: '#1C1008', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <Crown size={24} />
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 900, fontSize: 17, color: '#FDE047' }}>🏆 S1 暗黑赛季通行证 · 智慧星辰季</span>
-              <span className="pill pill-amber">Lv.{seasonInfo.currentTier} / 20</span>
+      {/* 现场 PK 竞技场 & 全球虚拟排名高亮卡 + 30天月度通行证 */}
+      <div className="portal-grid" style={{ marginBottom: 0 }}>
+        <button
+          className="portal-card"
+          style={{
+            background: 'linear-gradient(135deg, #3A1023, #1D1027 60%, #101A33)',
+            borderColor: '#EC4899',
+          }}
+          onClick={() => onNavigate('arena')}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 44, height: 44, borderRadius: 12, background: 'linear-gradient(135deg, #EC4899, #DC2626)', color: '#FEF3C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Globe size={22} />
+              </div>
+              <div>
+                <div style={{ fontSize: 18, fontWeight: 900, color: '#FBCFE8' }}>全球 PK 竞技场 & 排名榜</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#FDE047' }}>
+                  全球第 #{globalBoard.playerRow.rank} 名 · 胜率 {pvpWinRate}%（{pvp.wins}胜{pvp.losses}负）
+                </div>
+              </div>
             </div>
-            <div style={{ fontSize: 13, color: '#BAE6FD', fontWeight: 600, marginTop: 3 }}>
-              20 级双轨狂送青铜/白银/黄金/神话盲盒与终极神话全身套装【🌌 太古星穹圣帝套装】！
-            </div>
+            <span className="pill pill-amber">🏆 {pvp.rating} 分</span>
           </div>
-        </div>
-        <span className="btn-primary" style={{ padding: '9px 16px', fontSize: 14 }}>
-          进入领战利品 →
-        </span>
-      </button>
+          <p style={{ margin: 0, fontSize: 13.5, color: '#E2E8F0', fontWeight: 600 }}>
+            5 题现场匹配全球四年级圣骑士实时 PK！比胜率、冲世界天梯、赢局高爆紫/橙极品神装！
+          </p>
+        </button>
+
+        <button
+          className="portal-card"
+          style={{
+            background: 'linear-gradient(115deg, #26143D, #1B1733 55%, #0D3342)',
+            borderColor: '#F59E0B',
+          }}
+          onClick={() => onNavigate('season')}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 44, height: 44, borderRadius: 12, background: 'linear-gradient(135deg, #FACC15, #D97706)', color: '#1C1008', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Crown size={22} />
+              </div>
+              <div>
+                <div style={{ fontSize: 18, fontWeight: 900, color: '#FDE047' }}>S1 30天月度赛季通行证</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#BAE6FD' }}>
+                  每日打卡冲 30 级 · 满月领【🌌 太古星穹圣帝套】
+                </div>
+              </div>
+            </div>
+            <span className="pill pill-amber">Lv.{seasonInfo.currentTier} / {seasonInfo.totalTiers}</span>
+          </div>
+          <p style={{ margin: 0, fontSize: 13.5, color: '#CBD5E1', fontWeight: 600 }}>
+            30 层双轨狂送蓝/紫/橙极品装备、4 档盲盒与 3 套大天使/屠龙/太古限定全身套装！
+          </p>
+        </button>
+      </div>
 
       {/* 两大王牌深玩入口：地下城世界 BOSS + 20 套完整试炼卷 */}
       <div className="portal-grid" style={{ marginBottom: 0 }}>
@@ -229,7 +261,7 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
               </div>
               <div>
                 <div style={{ fontSize: 18, fontWeight: 900, color: '#FDE68A' }}>秘境试炼考场（{EXAM_PAPERS.length} 套卷）</div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#FDBA74' }}>每卷 12~20 题 · 交卷必掉暗黑盲盒！</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#FDBA74' }}>每卷 12~20 题 · 交卷必爆蓝/紫/橙装！</div>
               </div>
             </div>
             <span className="pill pill-amber">已考 {(profile.examHistory || []).length} 次</span>
@@ -336,10 +368,10 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
           </div>
           <div>
             <div style={{ fontWeight: 900, fontSize: 16, color: '#FDE68A' }}>
-              暗黑宝库：4 档盲盒（待拆 {totalBoxes} 个）· 🧩 {profile.skinShards || 0} 套装碎片 · 8 套圣骑士全身套装
+              暗黑装备背包：{(profile.gearBag || []).length} 件装备 · 4 档盲盒（待拆 {totalBoxes} 个）· 🧩 {profile.skinShards || 0} 碎片
             </div>
             <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
-              攒星星或用盲盒爆出的万能碎片保底合成传说全身套装，还能自由叠戴 16 件暗黑经典神装！
+              给圣骑士自由穿戴头盔/衣服/裤子/手套/鞋子/武器/圣盾/披风，整理背包、分解换星、解锁 8 套暗黑全身套装！
             </div>
           </div>
         </div>

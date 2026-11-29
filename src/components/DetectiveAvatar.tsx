@@ -1,11 +1,12 @@
 import React, { useId } from 'react';
-import { EquipmentItem, SkinId } from '../types';
+import { EquipmentItem, LootGearInstance, LootGearSlot, SkinId } from '../types';
 
 export type AvatarMood = 'happy' | 'thinking' | 'encouraging' | 'celebrating' | 'curious';
 
 interface Props {
   mood?: AvatarMood;
   equippedGear?: Partial<Record<EquipmentItem['slot'], string>>;
+  equippedLoot?: Partial<Record<LootGearSlot, LootGearInstance>>;
   skinId?: SkinId;
   size?: number;
   animated?: boolean;
@@ -66,7 +67,7 @@ const PALADIN_SETS: Record<SkinId, ArmorPalette> = {
     tabard: '#B91C1C', capeMain: '#991B1B',
     haloA: '#FEF08A', haloB: '#F59E0B', eyeGlow: '#FEF08A', hair: '#78350F',
   },
-  // 8. 太古星穹圣帝套（S1 20级终极神话圣甲！）
+  // 8. 太古星穹圣帝套（S1 30级终极神话圣甲！）
   skin_mecha: {
     armorLight: '#E2E8F0', armorDark: '#1E293B', trim: '#22D3EE',
     tabard: '#0E7490', capeMain: '#082F49',
@@ -77,6 +78,7 @@ const PALADIN_SETS: Record<SkinId, ArmorPalette> = {
 export const DetectiveAvatar: React.FC<Props> = ({
   mood = 'happy',
   equippedGear = {},
+  equippedLoot = {},
   skinId = 'skin_classic',
   size = 116,
   animated = true,
@@ -89,14 +91,76 @@ export const DetectiveAvatar: React.FC<Props> = ({
   const eyes = equippedGear.eyes;
   const tool = equippedGear.tool;
   const cape = equippedGear.cape;
-  const shield = equippedGear.badge; // 副手圣盾槽
+  const shield = equippedGear.badge;
+
+  // 8 部位背包实穿装备联动（衣服 / 裤子 / 手套 / 鞋子 / 头盔 / 武器 / 圣盾 / 披风）
+  const lootArmor = equippedLoot.armor;
+  const lootPants = equippedLoot.pants;
+  const lootGloves = equippedLoot.gloves;
+  const lootBoots = equippedLoot.boots;
+  const lootHat = equippedLoot.hat;
+  const lootTool = equippedLoot.tool;
+  const lootShield = equippedLoot.badge;
+  const lootCape = equippedLoot.cape;
+
+  // 当穿了紫/橙/太古胸甲时，实时把胸甲/战袍镀上该装备的传奇配色；基础蓝装保留所选全身套装主色
+  const useLootArmorTint = Boolean(lootArmor && lootArmor.rarity !== 'blue');
+  const chestTopColor = useLootArmorTint ? lootArmor!.accentColor : pal.armorLight;
+  const chestBotColor = useLootArmorTint ? (lootArmor!.secondaryColor || pal.armorDark) : pal.armorDark;
+  const tabardColor = useLootArmorTint ? (lootArmor!.secondaryColor || pal.tabard) : pal.tabard;
+
+  // 裤子/护腿、手套/护手、鞋子/战靴颜色独立实时渲染！
+  const pantsFill = lootPants && lootPants.rarity !== 'blue' ? lootPants.accentColor : `url(#armor-${uid})`;
+  const pantsStroke = lootPants ? (lootPants.secondaryColor || pal.trim) : pal.trim;
+  const glovesFill = lootGloves ? lootGloves.accentColor : pal.armorLight;
+  const glovesStroke = lootGloves ? (lootGloves.secondaryColor || pal.trim) : pal.trim;
+  const glovesGlow = lootGloves && (lootGloves.rarity === 'orange' || lootGloves.rarity === 'mythic');
+  const bootsFill = lootBoots ? lootBoots.accentColor : pal.armorDark;
+  const bootsStroke = lootBoots ? (lootBoots.secondaryColor || pal.trim) : pal.trim;
+  const bootsGlow = lootBoots && (lootBoots.rarity === 'orange' || lootBoots.rarity === 'mythic');
 
   const isTyraelHood = skinId === 'skin_astronaut';
-  const isFullHelm = hat === 'gear_hat_mecha' || hat === 'gear_hat_headset';
+  const effectiveHatStyle =
+    hat ||
+    (lootHat?.templateId === 'tpl_hat_tyrael'
+      ? 'gear_hat_mecha'
+      : lootHat?.templateId === 'tpl_hat_leoric'
+      ? 'gear_hat_crown'
+      : lootHat?.templateId === 'tpl_hat_shako'
+      ? 'gear_hat_classic'
+      : lootHat?.templateId === 'tpl_hat_frost'
+      ? 'gear_hat_headset'
+      : undefined);
+
+  const isFullHelm = effectiveHatStyle === 'gear_hat_mecha' || effectiveHatStyle === 'gear_hat_headset';
+
+  const effectiveToolStyle =
+    lootTool && lootTool.rarity !== 'blue'
+      ? lootTool.templateId === 'tpl_tool_azurewrath'
+        ? 'gear_tool_lightsaber'
+        : lootTool.templateId === 'tpl_tool_doombringer'
+        ? 'gear_tool_gold'
+        : lootTool.templateId === 'tpl_tool_hammer'
+        ? 'gear_tool_wand'
+        : tool
+      : tool;
+
+  const effectiveShieldStyle =
+    lootShield && lootShield.rarity !== 'blue'
+      ? lootShield.templateId === 'tpl_shield_storm'
+        ? 'gear_badge_diamond'
+        : lootShield.templateId === 'tpl_shield_phoenix'
+        ? 'phoenix'
+        : lootShield.templateId === 'tpl_shield_zakarum'
+        ? 'gear_badge_clover'
+        : shield
+      : shield;
 
   const capeFill =
-    cape === 'gear_cape_flame'
+    cape === 'gear_cape_flame' || lootCape?.visualStyle === 'flame'
       ? `url(#flame-${uid})`
+      : lootCape && lootCape.rarity !== 'blue'
+      ? lootCape.accentColor
       : cape === 'gear_cape_star'
       ? '#1D4ED8'
       : pal.capeMain;
@@ -112,8 +176,8 @@ export const DetectiveAvatar: React.FC<Props> = ({
     >
       <defs>
         <linearGradient id={`armor-${uid}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={pal.armorLight} />
-          <stop offset="100%" stopColor={pal.armorDark} />
+          <stop offset="0%" stopColor={chestTopColor} />
+          <stop offset="100%" stopColor={chestBotColor} />
         </linearGradient>
         <linearGradient id={`gold-${uid}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#FEF9C3" />
@@ -152,7 +216,6 @@ export const DetectiveAvatar: React.FC<Props> = ({
       {/* ==================== 1. 圣光背景光环 & 旋转魔法阵 ==================== */}
       <circle cx="90" cy="92" r="80" fill={`url(#halo-${uid})`} />
 
-      {/* 秘法套：旋转六芒星奥术阵 */}
       {skinId === 'skin_wizard' && (
         <g className="avatar-spin-slow" style={{ transformOrigin: '90px 92px' }}>
           <circle cx="90" cy="92" r="72" fill="none" stroke="#FDE047" strokeWidth="1.8" strokeDasharray="6 6" />
@@ -161,7 +224,6 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* 太古星穹圣帝套：双层太古符文光环 */}
       {skinId === 'skin_mecha' && (
         <g className="avatar-spin-slow" style={{ transformOrigin: '90px 92px' }}>
           <circle cx="90" cy="92" r="74" fill="none" stroke="#22D3EE" strokeWidth="2.5" strokeDasharray="16 8 4 8" />
@@ -169,7 +231,6 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* 阿克汉黄金套：神圣太阳光轮 */}
       {skinId === 'skin_gold_king' && (
         <g className="avatar-spin-slow" style={{ transformOrigin: '90px 88px' }}>
           <circle cx="90" cy="88" r="68" fill="none" stroke="#FACC15" strokeWidth="2.8" strokeDasharray="10 6" />
@@ -180,7 +241,6 @@ export const DetectiveAvatar: React.FC<Props> = ({
       )}
 
       {/* ==================== 2. 圣骑士背后光翼 / 龙翼 / 披风 ==================== */}
-      {/* 泰瑞尔正义大天使：经典白色圣光流光羽翼 */}
       {skinId === 'skin_astronaut' && (
         <g filter={`url(#glow-${uid})`} className="avatar-pulse">
           <path d="M62 82 Q16 32 8 62 Q34 74 14 92 Q42 94 24 114 Q52 108 66 96 Z" fill={`url(#angel-${uid})`} opacity="0.92" />
@@ -188,7 +248,6 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* 狱火屠龙套：暗黑火焰恶魔龙翼 */}
       {skinId === 'skin_dragon' && (
         <g filter={`url(#glow-${uid})`}>
           <path d="M60 88 L10 38 L24 72 L8 88 L32 100 L18 118 L64 112 Z" fill={`url(#flame-${uid})`} stroke="#7F1D1D" strokeWidth="2.2" strokeLinejoin="round" />
@@ -196,7 +255,6 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* 阿克汉荣耀套：璀璨黄金六翼 */}
       {skinId === 'skin_gold_king' && (
         <g filter={`url(#glow-${uid})`}>
           <path d="M62 84 Q14 44 12 70 Q32 80 18 96 Q38 100 28 116 L64 108 Z" fill={`url(#gold-${uid})`} stroke="#A16207" strokeWidth="1.8" />
@@ -204,7 +262,6 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* 太古星穹圣帝套：赛博太古能量圣翼 */}
       {skinId === 'skin_mecha' && (
         <g filter={`url(#glow-${uid})`}>
           <polygon points="62,84 10,44 24,80 12,106 38,116 64,106" fill={`url(#mythic-${uid})`} stroke="#ECFEFF" strokeWidth="1.8" />
@@ -212,24 +269,37 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* 圣骑士飘逸战披风（所有圣骑士标配，随套装/披风装备变色） */}
+      {/* 披风槽 (cape) */}
       <path
         d="M54 84 L38 164 Q90 174 142 164 L126 84 Z"
         fill={capeFill}
-        stroke={pal.trim}
+        stroke={lootCape?.secondaryColor || pal.trim}
         strokeWidth="2.2"
         strokeLinejoin="round"
       />
 
-      {/* ==================== 3. 全身铠甲躯干、腿甲与战靴 ==================== */}
-      {/* 腿部护胫甲与战靴 */}
-      <rect x="68" y="132" width="16" height="32" rx="5" fill={`url(#armor-${uid})`} stroke={pal.trim} strokeWidth="1.8" />
-      <rect x="96" y="132" width="16" height="32" rx="5" fill={`url(#armor-${uid})`} stroke={pal.trim} strokeWidth="1.8" />
-      {/* 铁靴 */}
-      <path d="M64 160 L85 160 L85 169 L61 169 Q61 160 64 160 Z" fill={pal.armorDark} stroke={pal.trim} strokeWidth="1.8" />
-      <path d="M95 160 L116 160 Q119 160 119 169 L95 169 Z" fill={pal.armorDark} stroke={pal.trim} strokeWidth="1.8" />
+      {/* ==================== 3. 裤子/腿甲 (pants) & 鞋子/战靴 (boots) ==================== */}
+      <g>
+        <rect x="68" y="132" width="16" height="30" rx="5" fill={pantsFill} stroke={pantsStroke} strokeWidth="2" />
+        <rect x="96" y="132" width="16" height="30" rx="5" fill={pantsFill} stroke={pantsStroke} strokeWidth="2" />
+        {/* 膝甲护片 */}
+        <circle cx="76" cy="146" r="4.2" fill={pantsStroke} />
+        <circle cx="104" cy="146" r="4.2" fill={pantsStroke} />
+      </g>
 
-      {/* 圣骑士全身胸甲 (Breastplate) */}
+      {/* 鞋子 / 战靴 (boots) */}
+      <g filter={bootsGlow ? `url(#glow-${uid})` : undefined}>
+        <path d="M62 159 L85 159 L85 170 L59 170 Q59 159 62 159 Z" fill={bootsFill} stroke={bootsStroke} strokeWidth="2" />
+        <path d="M95 159 L118 159 Q121 159 121 170 L95 170 Z" fill={bootsFill} stroke={bootsStroke} strokeWidth="2" />
+        {bootsGlow && (
+          <>
+            <line x1="63" y1="165" x2="80" y2="165" stroke="#FEF08A" strokeWidth="2" />
+            <line x1="100" y1="165" x2="117" y2="165" stroke="#FEF08A" strokeWidth="2" />
+          </>
+        )}
+      </g>
+
+      {/* ==================== 4. 衣服 / 胸甲 (armor) ==================== */}
       <path
         d="M58 80 L122 80 L116 132 L90 140 L64 132 Z"
         fill={`url(#armor-${uid})`}
@@ -239,9 +309,8 @@ export const DetectiveAvatar: React.FC<Props> = ({
       />
 
       {/* 圣殿垂摆战袍 (Paladin Tabard) */}
-      <path d="M77 84 L103 84 L100 148 L90 156 L80 148 Z" fill={pal.tabard} stroke={pal.trim} strokeWidth="1.6" />
-      {/* 胸口圣光十字徽章 / 太古核心 */}
-      {skinId === 'skin_mecha' ? (
+      <path d="M77 84 L103 84 L100 148 L90 156 L80 148 Z" fill={tabardColor} stroke={pal.trim} strokeWidth="1.6" />
+      {skinId === 'skin_mecha' || lootArmor?.rarity === 'mythic' ? (
         <g filter={`url(#glow-${uid})`}>
           <polygon points="90,92 100,104 90,116 80,104" fill="#22D3EE" stroke="#ECFEFF" strokeWidth="1.8" />
           <circle cx="90" cy="104" r="3.8" fill="#FFFFFF" />
@@ -253,41 +322,34 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* 圣骑士腰带与带扣 */}
+      {/* 圣骑士腰带 */}
       <rect x="63" y="122" width="54" height="9" rx="3" fill="#271C19" stroke={pal.trim} strokeWidth="1.6" />
       <rect x="84" y="120.5" width="12" height="12" rx="2.5" fill={`url(#gold-${uid})`} stroke="#78350F" strokeWidth="1.4" />
 
-      {/* 宽大霸气的暗黑重型肩甲 (Pauldrons) */}
-      <path
-        d="M42 86 Q44 68 68 74 L65 96 Q46 98 42 86 Z"
-        fill={`url(#armor-${uid})`}
-        stroke={pal.trim}
-        strokeWidth="2.4"
-      />
-      <path
-        d="M138 86 Q136 68 112 74 L115 96 Q134 98 138 86 Z"
-        fill={`url(#armor-${uid})`}
-        stroke={pal.trim}
-        strokeWidth="2.4"
-      />
-      {/* 狱火套 / 暗影套肩甲尖刺 */}
-      {(skinId === 'skin_dragon' || skinId === 'skin_ninja' || skinId === 'skin_mecha') && (
+      {/* 重型肩甲 */}
+      <path d="M42 86 Q44 68 68 74 L65 96 Q46 98 42 86 Z" fill={`url(#armor-${uid})`} stroke={pal.trim} strokeWidth="2.4" />
+      <path d="M138 86 Q136 68 112 74 L115 96 Q134 98 138 86 Z" fill={`url(#armor-${uid})`} stroke={pal.trim} strokeWidth="2.4" />
+      {(skinId === 'skin_dragon' || skinId === 'skin_ninja' || skinId === 'skin_mecha' || lootArmor?.rarity === 'orange' || lootArmor?.rarity === 'mythic') && (
         <g>
           <polygon points="44,77 32,63 52,72" fill={pal.trim} />
           <polygon points="136,77 148,63 128,72" fill={pal.trim} />
         </g>
       )}
 
-      {/* 装甲双臂 */}
-      <rect x="46" y="92" width="14" height="28" rx="6" fill={`url(#armor-${uid})`} stroke={pal.trim} strokeWidth="1.8" />
-      <rect x="120" y="92" width="14" height="28" rx="6" fill={`url(#armor-${uid})`} stroke={pal.trim} strokeWidth="1.8" />
+      {/* 装甲双臂 + 手套 / 护手 (gloves) */}
+      <rect x="46" y="92" width="14" height="17" rx="5" fill={`url(#armor-${uid})`} stroke={pal.trim} strokeWidth="1.8" />
+      <rect x="120" y="92" width="14" height="17" rx="5" fill={`url(#armor-${uid})`} stroke={pal.trim} strokeWidth="1.8" />
+      <g filter={glovesGlow ? `url(#glow-${uid})` : undefined}>
+        <rect x="44.5" y="106" width="16" height="15" rx="5" fill={glovesFill} stroke={glovesStroke} strokeWidth="2" />
+        <rect x="119.5" y="106" width="16" height="15" rx="5" fill={glovesFill} stroke={glovesStroke} strokeWidth="2" />
+        <circle cx="52.5" cy="113.5" r="2.6" fill={glovesStroke} />
+        <circle cx="127.5" cy="113.5" r="2.6" fill={glovesStroke} />
+      </g>
 
-      {/* ==================== 4. 人类圣骑士头部与俊朗英雄面庞 ==================== */}
-      {/* 脖颈护领 */}
+      {/* ==================== 5. 人类圣骑士头部 ==================== */}
       <rect x="81" y="70" width="18" height="12" rx="4" fill="#E6B89C" />
 
       {isTyraelHood ? (
-        /* 泰瑞尔大天使：经典神秘兜帽 + 发光圣目 */
         <g>
           <path d="M58 64 Q60 24 90 22 Q120 24 122 64 L116 78 L64 78 Z" fill="#F8FAFC" stroke="#FACC15" strokeWidth="2.5" />
           <ellipse cx="90" cy="56" rx="20" ry="20" fill="#0F172A" />
@@ -296,22 +358,9 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       ) : (
         <g>
-          {/* 后发 */}
           <path d="M62 50 Q62 24 90 24 Q118 24 118 50 L116 68 L64 68 Z" fill={pal.hair} />
-          {/* 人类英气面庞 */}
-          <path
-            d="M68 42 Q68 30 90 30 Q112 30 112 42 L111 58 Q110 74 90 76 Q70 74 69 58 Z"
-            fill="#FDE2C8"
-            stroke="#C28E6B"
-            strokeWidth="1.6"
-          />
-          {/* 飘逸前刘海 */}
-          <path
-            d="M66 44 Q74 26 92 27 Q110 27 115 44 Q106 36 98 42 Q90 34 80 42 Q73 36 66 44 Z"
-            fill={pal.hair}
-          />
-
-          {/* 眉眼（随情绪变化） */}
+          <path d="M68 42 Q68 30 90 30 Q112 30 112 42 L111 58 Q110 74 90 76 Q70 74 69 58 Z" fill="#FDE2C8" stroke="#C28E6B" strokeWidth="1.6" />
+          <path d="M66 44 Q74 26 92 27 Q110 27 115 44 Q106 36 98 42 Q90 34 80 42 Q73 36 66 44 Z" fill={pal.hair} />
           <line x1="74" y1="47" x2="84" y2="49" stroke={pal.hair} strokeWidth="2.4" strokeLinecap="round" />
           <line x1="106" y1="47" x2="96" y2="49" stroke={pal.hair} strokeWidth="2.4" strokeLinecap="round" />
 
@@ -329,7 +378,6 @@ export const DetectiveAvatar: React.FC<Props> = ({
             </>
           )}
 
-          {/* 自信坚定的英雄微笑 */}
           {mood === 'celebrating' ? (
             <path d="M83 64 Q90 71 97 64 Z" fill="#EF4444" stroke="#9A3412" strokeWidth="1.4" />
           ) : mood === 'thinking' ? (
@@ -340,16 +388,14 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* ==================== 5. 暗黑破坏神头盔槽 (5 款传说头盔) ==================== */}
-      {/* 军帽·谐角之冠 (Harlequin Crest) */}
-      {hat === 'gear_hat_classic' && !isTyraelHood && (
+      {/* ==================== 6. 头盔槽 (hat) ==================== */}
+      {effectiveHatStyle === 'gear_hat_classic' && !isTyraelHood && (
         <g>
           <path d="M63 45 Q66 18 90 17 Q114 18 117 45 Q102 36 90 38 Q78 36 63 45 Z" fill="#15803D" stroke="#FACC15" strokeWidth="2.2" />
           <circle cx="90" cy="27" r="4" fill="#FACC15" />
         </g>
       )}
-      {/* 李奥瑞克的黄金王冠 */}
-      {hat === 'gear_hat_crown' && (
+      {effectiveHatStyle === 'gear_hat_crown' && (
         <g transform="translate(0, -2)">
           <polygon points="66,38 71,16 82,28 90,11 98,28 109,16 114,38" fill={`url(#gold-${uid})`} stroke="#92400E" strokeWidth="2" strokeLinejoin="round" />
           <circle cx="90" cy="29" r="3.6" fill="#DC2626" />
@@ -357,15 +403,13 @@ export const DetectiveAvatar: React.FC<Props> = ({
           <circle cx="104" cy="32" r="2.4" fill="#38BDF8" />
         </g>
       )}
-      {/* 奥术符文尖盔 */}
-      {hat === 'gear_hat_wizard' && (
+      {effectiveHatStyle === 'gear_hat_wizard' && (
         <g>
           <path d="M62 42 Q76 12 90 6 Q104 12 118 42 Q90 32 62 42 Z" fill="#5B21B6" stroke="#FACC15" strokeWidth="2.2" />
           <polygon points="90,18 85,29 95,29" fill="#FDE047" />
         </g>
       )}
-      {/* 圣光羽翼重盔（双翼头盔） */}
-      {hat === 'gear_hat_headset' && (
+      {effectiveHatStyle === 'gear_hat_headset' && (
         <g>
           <path d="M64 48 Q66 20 90 19 Q114 20 116 48 L112 68 L90 74 L68 68 Z" fill={`url(#armor-${uid})`} stroke="#FACC15" strokeWidth="2.2" />
           <rect x="74" y="48" width="32" height="7" rx="3" fill="#0F172A" />
@@ -374,8 +418,7 @@ export const DetectiveAvatar: React.FC<Props> = ({
           <path d="M116 40 L136 22 L128 44 Z" fill="#FEF08A" stroke="#CA8A04" strokeWidth="1.5" />
         </g>
       )}
-      {/* 泰瑞尔太古圣光面甲 */}
-      {hat === 'gear_hat_mecha' && (
+      {effectiveHatStyle === 'gear_hat_mecha' && (
         <g filter={`url(#glow-${uid})`}>
           <path d="M64 48 Q65 18 90 15 Q115 18 116 48 L113 70 L90 77 L67 70 Z" fill="#0F172A" stroke="#22D3EE" strokeWidth="2.4" />
           <polygon points="90,14 68,28 90,34 112,28" fill={`url(#gold-${uid})`} />
@@ -384,7 +427,7 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* ==================== 6. 圣印/护目槽 (4 款) ==================== */}
+      {/* 眼甲/圣印 */}
       {!isFullHelm && !isTyraelHood && eyes === 'gear_eyes_goggles' && (
         <g>
           <rect x="69" y="48" width="18" height="11" rx="4" fill="rgba(56,189,248,0.28)" stroke="#38BDF8" strokeWidth="2.2" />
@@ -411,9 +454,8 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* ==================== 7. 右手暗黑神兵 (4 款武器) ==================== */}
-      {tool === 'gear_tool_lightsaber' ? (
-        /* 碧蓝怒火·圣光符文神剑 (Azurewrath) */
+      {/* ==================== 7. 右手暗黑神兵 (tool) ==================== */}
+      {effectiveToolStyle === 'gear_tool_lightsaber' ? (
         <g transform="translate(132, 34) rotate(14)" filter={`url(#glow-${uid})`}>
           <polygon points="12,0 18,12 16,74 8,74 6,12" fill="#38BDF8" stroke="#ECFEFF" strokeWidth="2" />
           <line x1="12" y1="10" x2="12" y2="70" stroke="#FFFFFF" strokeWidth="2" />
@@ -421,25 +463,22 @@ export const DetectiveAvatar: React.FC<Props> = ({
           <rect x="9" y="78" width="6" height="16" rx="2" fill="#1E3A8A" />
           <circle cx="12" cy="96" r="4" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="1.4" />
         </g>
-      ) : tool === 'gear_tool_gold' ? (
-        /* 末日使者·圣焰双手巨剑 (Doombringer) */
+      ) : effectiveToolStyle === 'gear_tool_gold' ? (
         <g transform="translate(132, 30) rotate(15)" filter={`url(#glow-${uid})`}>
           <polygon points="13,0 21,16 18,78 8,78 5,16" fill={`url(#flame-${uid})`} stroke="#FEF08A" strokeWidth="2" />
           <rect x="-2" y="76" width="30" height="7" rx="3" fill={`url(#gold-${uid})`} stroke="#7F1D1D" strokeWidth="1.6" />
           <rect x="10" y="83" width="6" height="16" rx="2" fill="#7F1D1D" />
           <circle cx="13" cy="101" r="4.5" fill="#FACC15" />
         </g>
-      ) : tool === 'gear_tool_wand' ? (
-        /* 圣光裁决雷霆战锤 (Schaefer's Hammer) */
+      ) : effectiveToolStyle === 'gear_tool_wand' ? (
         <g transform="translate(130, 40) rotate(15)" filter={`url(#glow-${uid})`}>
           <rect x="10" y="28" width="6" height="66" rx="2.5" fill="#78350F" stroke="#FACC15" strokeWidth="1.4" />
           <rect x="-4" y="6" width="34" height="24" rx="5" fill={`url(#gold-${uid})`} stroke="#FEF9C3" strokeWidth="2" />
           <polygon points="13,10 9,19 14,19 11,27 19,17 14,17" fill="#38BDF8" />
         </g>
       ) : (
-        /* 圣光制式长剑（默认武器） */
         <g transform="translate(132, 42) rotate(14)">
-          <polygon points="11,0 16,12 15,66 7,66 6,12" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="1.8" />
+          <polygon points="11,0 16,12 15,66 7,66 6,12" fill={lootTool?.visualStyle === 'frost' ? '#7DD3FC' : '#E2E8F0'} stroke="#94A3B8" strokeWidth="1.8" />
           <line x1="11" y1="8" x2="11" y2="62" stroke="#FFFFFF" strokeWidth="1.8" />
           <rect x="1" y="65" width="20" height="5.5" rx="2.5" fill={`url(#gold-${uid})`} stroke="#92400E" strokeWidth="1.3" />
           <rect x="8.5" y="70.5" width="5" height="15" rx="2" fill="#451A03" />
@@ -447,31 +486,33 @@ export const DetectiveAvatar: React.FC<Props> = ({
         </g>
       )}
 
-      {/* ==================== 8. 左手暗黑圣骑士盾牌 (基础圆盾 / 撒卡兰姆圣盾 / 暴风之盾) ==================== */}
-      {shield === 'gear_badge_diamond' ? (
-        /* 暴风之盾·太古圣盾 (Stormshield) */
+      {/* ==================== 8. 左手圣盾 (badge) ==================== */}
+      {effectiveShieldStyle === 'gear_badge_diamond' ? (
         <g transform="translate(22, 96)" filter={`url(#glow-${uid})`}>
           <path d="M4,4 L44,4 L40,36 L24,52 L8,36 Z" fill="#1E293B" stroke="#38BDF8" strokeWidth="3" strokeLinejoin="round" />
           <polygon points="24,12 34,25 24,40 14,25" fill="#38BDF8" stroke="#ECFEFF" strokeWidth="1.8" />
           <circle cx="24" cy="25" r="4" fill="#FFFFFF" />
         </g>
-      ) : shield === 'gear_badge_clover' ? (
-        /* 撒卡兰姆使者圣盾 (Herald of Zakarum) */
+      ) : effectiveShieldStyle === 'phoenix' ? (
+        <g transform="translate(22, 96)" filter={`url(#glow-${uid})`}>
+          <path d="M4,4 L44,4 L40,36 L24,52 L8,36 Z" fill={`url(#flame-${uid})`} stroke="#FDE047" strokeWidth="3" strokeLinejoin="round" />
+          <polygon points="24,12 33,26 24,39 15,26" fill="#FEF08A" />
+        </g>
+      ) : effectiveShieldStyle === 'gear_badge_clover' ? (
         <g transform="translate(22, 96)" filter={`url(#glow-${uid})`}>
           <path d="M4,4 L44,4 L40,36 L24,52 L8,36 Z" fill="#065F46" stroke="#FACC15" strokeWidth="3" strokeLinejoin="round" />
           <rect x="21" y="11" width="6" height="30" rx="1.5" fill={`url(#gold-${uid})`} />
           <rect x="12" y="19" width="24" height="6" rx="1.5" fill={`url(#gold-${uid})`} />
         </g>
       ) : (
-        /* 圣骑士制式铁盾 */
         <g transform="translate(26, 100)">
-          <path d="M4,4 L36,4 L33,30 L20,44 L7,30 Z" fill={`url(#armor-${uid})`} stroke={pal.trim} strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M4,4 L36,4 L33,30 L20,44 L7,30 Z" fill={lootShield?.visualStyle === 'frost' ? '#0EA5E9' : `url(#armor-${uid})`} stroke={pal.trim} strokeWidth="2.4" strokeLinejoin="round" />
           <rect x="18" y="11" width="4" height="22" rx="1" fill={pal.trim} />
           <rect x="12" y="17" width="16" height="4" rx="1" fill={pal.trim} />
         </g>
       )}
 
-      {/* 皮肤或状态飘浮特效粒子 */}
+      {/* 特效粒子 */}
       {skinId === 'skin_ice' && <text x="14" y="34" fontSize="18">❄️</text>}
       {skinId === 'skin_dragon' && <text x="14" y="34" fontSize="19">🔥</text>}
       {skinId === 'skin_gold_king' && <text x="14" y="34" fontSize="18">✨</text>}

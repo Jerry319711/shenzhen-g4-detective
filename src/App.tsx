@@ -10,6 +10,7 @@ import {
   Home,
   Settings,
   Star,
+  Swords,
   Target,
   Volume2,
   VolumeX,
@@ -22,13 +23,15 @@ import {
   ExamPaper,
   ExamRecord,
   LearnerProfile,
+  LootGearInstance,
+  LootGearSlot,
   PropItemId,
+  PvpMatchRecord,
   SeasonReward,
   SkinDef,
   SkinId,
 } from './types';
 import { BUILTIN_CASES } from './data/curriculum';
-import { EQUIPMENT_CATALOG } from './data/rewards';
 import { ACHIEVEMENTS, getLevelFromXp } from './data/rpgData';
 import {
   DAILY_SEASON_QUESTS,
@@ -37,7 +40,19 @@ import {
   SKIN_CATALOG,
   getTotalBoxesInInventory,
 } from './data/seasonData';
-import { createDefaultProfile, loadProfile, recordCaseCompletion, saveProfile } from './utils/storage';
+import {
+  LOOT_RARITY_META,
+  LOOT_SLOT_META,
+  computeHeroPower,
+  generateLootGear,
+} from './data/lootData';
+import {
+  applyCappedGrindSp,
+  createDefaultProfile,
+  loadProfile,
+  recordCaseCompletion,
+  saveProfile,
+} from './utils/storage';
 import { sound } from './utils/sound';
 import { HomeView } from './components/HomeView';
 import { CaseListView } from './components/CaseListView';
@@ -48,9 +63,21 @@ import { AiTutorView } from './components/AiTutorView';
 import { ExamView } from './components/ExamView';
 import { AdventureMapView } from './components/AdventureMapView';
 import { SeasonPassView } from './components/SeasonPassView';
+import { ArenaPvpView } from './components/ArenaPvpView';
 import { ParentDashboard } from './components/ParentDashboard';
 
-type Tab = 'home' | 'season' | 'map' | 'exams' | 'english' | 'math' | 'fugitive' | 'wardrobe' | 'tutor' | 'parent';
+type Tab =
+  | 'home'
+  | 'arena'
+  | 'season'
+  | 'map'
+  | 'exams'
+  | 'english'
+  | 'math'
+  | 'fugitive'
+  | 'wardrobe'
+  | 'tutor'
+  | 'parent';
 
 export function App() {
   const [profile, setProfile] = useState<LearnerProfile>(() => loadProfile());
@@ -92,7 +119,7 @@ export function App() {
     });
     const cq = new Set(profile.claimedDailyQuestIds || []);
     const dqp = profile.dailyQuestProgress || {
-      casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0,
+      casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0, pvpWins: 0,
     };
     DAILY_SEASON_QUESTS.forEach((q) => {
       if (!cq.has(q.id) && q.getCurrent(dqp) >= q.target) count += 1;
@@ -101,6 +128,7 @@ export function App() {
   }, [profile]);
 
   const lvl = getLevelFromXp(profile.xp || 0);
+  const heroPower = useMemo(() => computeHeroPower(profile), [profile]);
 
   const handleToggleSound = () => {
     setProfile((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
@@ -119,14 +147,18 @@ export function App() {
     }
   ) => {
     const res = recordCaseCompletion(profile, detectiveCase, stats);
-    // 暗黑刷怪随机掉宝：约 35% 概率爆出皮肤碎片或青铜/白银盲盒！
     let droppedLootText: string | undefined;
     const roll = Math.random();
-    const nextProf = { ...res.updated, inventory: { ...(res.updated.inventory || {}) } };
+    const nextProf: LearnerProfile = {
+      ...res.updated,
+      inventory: { ...(res.updated.inventory || {}) },
+      gearBag: [...(res.updated.gearBag || [])],
+    };
 
-    if (detectiveCase.difficulty === 3 && roll < 0.45) {
-      nextProf.inventory.box_silver = (nextProf.inventory.box_silver || 0) + 1;
-      droppedLootText = '首领爆出【🥈 白银装备盲盒 ×1】！快去暗黑宝库拆箱！';
+    if (detectiveCase.difficulty === 3 && roll < 0.35) {
+      const g = generateLootGear(Math.random() < 0.3 ? 'purple' : 'blue', `斩杀首领【${detectiveCase.suspectName}】`);
+      nextProf.gearBag = [g, ...nextProf.gearBag];
+      droppedLootText = `首领爆出 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power})！已收入背包！`;
     } else if (roll < 0.22) {
       nextProf.inventory.box_bronze = (nextProf.inventory.box_bronze || 0) + 1;
       droppedLootText = '怪物掉落【🥉 青铜探案盲盒 ×1】！';
@@ -159,11 +191,8 @@ export function App() {
       sameSubjectUnsolved.length > 0
         ? sameSubjectUnsolved
         : allCases.filter((c) => c.id !== activeCase.id);
-    if (pool.length > 0) {
-      setActiveCase(pool[0]);
-    } else {
-      setActiveCase(null);
-    }
+    if (pool.length > 0) setActiveCase(pool[0]);
+    else setActiveCase(null);
   };
 
   const handleUnlockGear = (item: EquipmentItem) => {
@@ -182,12 +211,109 @@ export function App() {
     setProfile((prev) => {
       const currentlyEquipped = prev.equippedGear[item.slot] === item.id;
       const nextGear = { ...prev.equippedGear };
-      if (currentlyEquipped) {
-        delete nextGear[item.slot];
-      } else {
-        nextGear[item.slot] = item.id;
-      }
+      if (currentlyEquipped) delete nextGear[item.slot];
+      else nextGear[item.slot] = item.id;
       return { ...prev, equippedGear: nextGear };
+    });
+  };
+
+  // ================= 8 部位暗黑背包核心操作 =================
+  const handleEquipLoot = (uid: string) => {
+    setProfile((prev) => {
+      const item = (prev.gearBag || []).find((g) => g.uid === uid);
+      if (!item) return prev;
+      return {
+        ...prev,
+        equippedLoot: { ...(prev.equippedLoot || {}), [item.slot]: item.uid },
+      };
+    });
+  };
+
+  const handleUnequipLootSlot = (slot: LootGearSlot) => {
+    setProfile((prev) => {
+      const next = { ...(prev.equippedLoot || {}) };
+      delete next[slot];
+      return { ...prev, equippedLoot: next };
+    });
+  };
+
+  const handleAutoBestEquip = (): number => {
+    let changed = 0;
+    setProfile((prev) => {
+      const bag = prev.gearBag || [];
+      const nextEq = { ...(prev.equippedLoot || {}) };
+      (Object.keys(LOOT_SLOT_META) as LootGearSlot[]).forEach((slot) => {
+        const candidates = bag.filter((g) => g.slot === slot);
+        if (candidates.length === 0) return;
+        candidates.sort((a, b) => b.power - a.power);
+        if (nextEq[slot] !== candidates[0].uid) {
+          nextEq[slot] = candidates[0].uid;
+          changed += 1;
+        }
+      });
+      return { ...prev, equippedLoot: nextEq };
+    });
+    return changed;
+  };
+
+  const handleToggleLockLoot = (uid: string) => {
+    setProfile((prev) => ({
+      ...prev,
+      gearBag: (prev.gearBag || []).map((g) => (g.uid === uid ? { ...g, locked: !g.locked } : g)),
+    }));
+  };
+
+  const handleSalvageLoot = (uids: string[]): { stars: number; shards: number; count: number } => {
+    let totalStars = 0;
+    let totalShards = 0;
+    let count = 0;
+    const targetSet = new Set(uids);
+    setProfile((prev) => {
+      const eqSet = new Set(Object.values(prev.equippedLoot || {}).filter(Boolean) as string[]);
+      const kept: LootGearInstance[] = [];
+      (prev.gearBag || []).forEach((g) => {
+        if (targetSet.has(g.uid) && !eqSet.has(g.uid) && !g.locked) {
+          const rm = LOOT_RARITY_META[g.rarity];
+          totalStars += rm.salvageStars;
+          totalShards += rm.salvageShards;
+          count += 1;
+        } else {
+          kept.push(g);
+        }
+      });
+      return {
+        ...prev,
+        gearBag: kept,
+        stars: prev.stars + totalStars,
+        totalStarsEarned: prev.totalStarsEarned + totalStars,
+        skinShards: (prev.skinShards || 0) + totalShards,
+      };
+    });
+    return { stars: totalStars, shards: totalShards, count };
+  };
+
+  const handleOrganizeBag = (mode: 'rarity' | 'power' | 'slot') => {
+    setProfile((prev) => {
+      const eqSet = new Set(Object.values(prev.equippedLoot || {}).filter(Boolean) as string[]);
+      const sorted = [...(prev.gearBag || [])].sort((a, b) => {
+        // 已穿戴始终排在最前面便于查看
+        const eqDiff = (eqSet.has(b.uid) ? 1 : 0) - (eqSet.has(a.uid) ? 1 : 0);
+        if (eqDiff !== 0) return eqDiff;
+        if (mode === 'rarity') {
+          return (
+            LOOT_RARITY_META[b.rarity].rank - LOOT_RARITY_META[a.rarity].rank ||
+            b.power - a.power
+          );
+        }
+        if (mode === 'power') {
+          return b.power - a.power;
+        }
+        return (
+          LOOT_SLOT_META[a.slot].order - LOOT_SLOT_META[b.slot].order ||
+          b.power - a.power
+        );
+      });
+      return { ...prev, gearBag: sorted };
     });
   };
 
@@ -243,11 +369,11 @@ export function App() {
     });
   };
 
+  // 4 档盲盒不再送 SP（彻底堵住 20 分钟速通月度通行证漏洞），改为爆 8 部位蓝/紫/橙/太古装备 + 套装 + 碎片！
   const handleOpenMysteryBox = (boxId: MysteryBoxDef['id']): string => {
     let resultText = '';
     setProfile((prev) => {
       const inv = { ...(prev.inventory || {}) };
-      // 兼容旧版 item_mystery_box
       if (boxId === 'box_bronze' && (inv.box_bronze || 0) <= 0 && (inv.item_mystery_box || 0) > 0) {
         inv.item_mystery_box = (inv.item_mystery_box || 0) - 1;
       } else if ((inv[boxId] || 0) > 0) {
@@ -260,83 +386,63 @@ export function App() {
       const unownedShopSkins = SKIN_CATALOG.filter(
         (s) => !s.passOnly && s.cost > 0 && !(prev.unlockedSkinIds || []).includes(s.id)
       );
-      const unownedGear = EQUIPMENT_CATALOG.filter((g) => !prev.unlockedGearIds.includes(g.id));
 
       const next: LearnerProfile = {
         ...prev,
         inventory: inv,
-        unlockedGearIds: [...prev.unlockedGearIds],
+        gearBag: [...(prev.gearBag || [])],
         unlockedSkinIds: [...(prev.unlockedSkinIds || ['skin_classic'])],
       };
 
       if (boxId === 'box_bronze') {
-        const shardGain = 1 + Math.floor(Math.random() * 3); // 1~3
+        const shardGain = 1 + Math.floor(Math.random() * 3);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        if (roll < 0.15 && unownedGear.length > 0) {
-          const g = unownedGear[Math.floor(Math.random() * unownedGear.length)];
-          next.unlockedGearIds.push(g.id);
-          resultText = `🎉 欧皇小爆！直接开出暗黑神装【${g.emoji} ${g.name}】 + 🧩 ${shardGain} 套装碎片！`;
-        } else if (roll < 0.55) {
+        if (roll < 0.45) {
+          const g = generateLootGear(roll < 0.12 ? 'purple' : 'blue', '青铜探案盲盒');
+          next.gearBag = [g, ...next.gearBag];
+          resultText = `爆出 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🧩 ${shardGain} 碎片！`;
+        } else if (roll < 0.78) {
           inv.item_scanner = (inv.item_scanner || 0) + 1;
           inv.item_fifty = (inv.item_fifty || 0) + 1;
           resultText = `获得 🔦 破盾扫描×1 + ✂️ 破魔剪刀×1 + 🧩 ${shardGain} 套装碎片！`;
         } else {
           next.treats = (next.treats || 0) + 2;
-          next.seasonPoints = (next.seasonPoints || 0) + 25;
-          resultText = `获得 🔮 圣光精粹×2 + 🏆 +25 赛季点 + 🧩 ${shardGain} 套装碎片！`;
+          resultText = `获得 🔮 圣光精粹×2 + 🧩 ${shardGain} 套装碎片！`;
         }
       } else if (boxId === 'box_silver') {
-        const shardGain = 3 + Math.floor(Math.random() * 3); // 3~5
+        const shardGain = 3 + Math.floor(Math.random() * 3);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        if (roll < 0.35 && unownedGear.length > 0) {
-          const g = unownedGear[Math.floor(Math.random() * unownedGear.length)];
-          next.unlockedGearIds.push(g.id);
-          resultText = `⚔️ 银光出货！直接开出暗黑神装【${g.emoji} ${g.name}】 + 🧩 ${shardGain} 套装碎片！`;
-        } else {
-          inv.item_double_star = (inv.item_double_star || 0) + 1;
-          inv.item_boss_bomb = (inv.item_boss_bomb || 0) + 1;
-          next.seasonPoints = (next.seasonPoints || 0) + 45;
-          resultText = `获得 🧪 双倍药水×1 + 💣 BOSS暴击弹×1 + 🏆 +45 SP + 🧩 ${shardGain} 套装碎片！`;
-        }
+        const g = generateLootGear(roll < 0.14 ? 'orange' : roll < 0.65 ? 'purple' : 'blue', '白银装备盲盒');
+        next.gearBag = [g, ...next.gearBag];
+        inv.item_double_star = (inv.item_double_star || 0) + 1;
+        resultText = `⚔️ 银光爆装！获得 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🧪 双倍药水×1 + 🧩 ${shardGain} 碎片！`;
       } else if (boxId === 'box_gold') {
-        const shardGain = 6 + Math.floor(Math.random() * 5); // 6~10
+        const shardGain = 6 + Math.floor(Math.random() * 5);
         next.skinShards = (next.skinShards || 0) + shardGain;
         if (roll < 0.22 && unownedShopSkins.length > 0) {
           const sk = unownedShopSkins[Math.floor(Math.random() * unownedShopSkins.length)];
           next.unlockedSkinIds.push(sk.id);
           next.equippedSkinId = sk.id;
-          resultText = `🌟 暗金冲天光柱！！欧皇直出全身套装【${sk.emoji} ${sk.name}】并已穿戴 + 🧩 ${shardGain} 碎片！`;
-        } else if (roll < 0.55 && unownedGear.length > 0) {
-          const g = unownedGear[Math.floor(Math.random() * unownedGear.length)];
-          next.unlockedGearIds.push(g.id);
-          resultText = `🔥 金光闪耀！开出暗黑神装【${g.emoji} ${g.name}】 + 🧩 ${shardGain} 套装碎片 + 🔮 3 圣光精粹！`;
-          next.treats = (next.treats || 0) + 3;
+          resultText = `🌟 暗金冲天光柱！！欧皇直出全身套装【${sk.emoji} ${sk.name}】 + 🧩 ${shardGain} 碎片！`;
         } else {
-          next.treats = (next.treats || 0) + 4;
-          next.seasonPoints = (next.seasonPoints || 0) + 80;
-          inv.item_boss_bomb = (inv.item_boss_bomb || 0) + 2;
-          resultText = `黄金补给大爆发！🧩 ${shardGain} 套装碎片 + 💣 暴击弹×2 + 🔮 4 圣光精粹 + 🏆 +80 SP！`;
+          const g = generateLootGear(roll < 0.55 ? 'orange' : 'purple', '黄金套装盲盒');
+          next.gearBag = [g, ...next.gearBag];
+          next.treats = (next.treats || 0) + 3;
+          resultText = `🔥 金光闪耀！爆出极品 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🔮 3 圣光精粹 + 🧩 ${shardGain} 碎片！`;
         }
       } else {
-        // 🌌 传说神话盲盒
-        const shardGain = 12 + Math.floor(Math.random() * 7); // 12~18
+        const shardGain = 12 + Math.floor(Math.random() * 7);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        if (roll < 0.42 && unownedShopSkins.length > 0) {
+        if (roll < 0.4 && unownedShopSkins.length > 0) {
           const sk = unownedShopSkins[Math.floor(Math.random() * unownedShopSkins.length)];
           next.unlockedSkinIds.push(sk.id);
           next.equippedSkinId = sk.id;
-          resultText = `🌌 太古紫光降临！！直出顶级全身套装【${sk.emoji} ${sk.name}】 + 🧩 ${shardGain} 套装碎片！`;
-        } else if (unownedGear.length > 0) {
-          const g = unownedGear[Math.floor(Math.random() * unownedGear.length)];
-          next.unlockedGearIds.push(g.id);
-          inv.item_double_star = (inv.item_double_star || 0) + 2;
-          inv.item_boss_bomb = (inv.item_boss_bomb || 0) + 2;
-          resultText = `🌌 太古神装爆出！【${g.emoji} ${g.name}】 + 🧩 ${shardGain} 套装碎片 + 双倍药水×2 + 暴击弹×2！`;
+          resultText = `🌌 太古紫光降临！！直出顶级全身套装【${sk.emoji} ${sk.name}】 + 🧩 ${shardGain} 碎片！`;
         } else {
-          next.stars += 90;
-          next.totalStarsEarned += 90;
-          next.seasonPoints = (next.seasonPoints || 0) + 120;
-          resultText = `🌌 至尊神话豪礼！⭐ +90 星 + 🏆 +120 SP + 🧩 ${shardGain} 套装碎片！`;
+          const g = generateLootGear(roll < 0.35 ? 'mythic' : 'orange', '传说神话盲盒');
+          next.gearBag = [g, ...next.gearBag];
+          inv.item_boss_bomb = (inv.item_boss_bomb || 0) + 2;
+          resultText = `🌌 太古神装爆出！【${g.emoji} ${g.name}】(${LOOT_RARITY_META[g.rarity].short} · 战力 ${g.power}) + 💣 暴击弹×2 + 🧩 ${shardGain} 碎片！`;
         }
       }
 
@@ -349,7 +455,8 @@ export function App() {
     setProfile((prev) => ({ ...prev, seasonEliteUnlocked: true }));
   };
 
-  const handleClaimTierReward = (tier: number, track: 'free' | 'elite', reward: SeasonReward) => {
+  const handleClaimTierReward = (tier: number, track: 'free' | 'elite', reward: SeasonReward): string => {
+    let customMsg = '';
     setProfile((prev) => {
       const cf = prev.claimedFreeTiers || [];
       const ce = prev.claimedEliteTiers || [];
@@ -361,6 +468,7 @@ export function App() {
         claimedFreeTiers: track === 'free' ? [...cf, tier] : cf,
         claimedEliteTiers: track === 'elite' ? [...ce, tier] : ce,
         inventory: { ...(prev.inventory || {}) },
+        gearBag: [...(prev.gearBag || [])],
         unlockedGearIds: [...prev.unlockedGearIds],
         unlockedSkinIds: [...(prev.unlockedSkinIds || ['skin_classic'])],
       };
@@ -380,9 +488,14 @@ export function App() {
         next.equippedSkinId = sid;
       } else if (reward.kind === 'gear' && reward.itemId) {
         if (!next.unlockedGearIds.includes(reward.itemId)) next.unlockedGearIds.push(reward.itemId);
+      } else if (reward.kind === 'loot_gear') {
+        const g = generateLootGear(reward.rarity || 'purple', `S1 月度通行证 Lv.${tier}`);
+        next.gearBag = [g, ...next.gearBag];
+        customMsg = `领取 Lv.${tier} 装备大奖：【${g.emoji} ${g.name}】(${LOOT_RARITY_META[g.rarity].short} · 战力 ${g.power}) 已放入背包！`;
       }
       return next;
     });
+    return customMsg;
   };
 
   const handleClaimDailyQuest = (questId: string, rewardSp: number, rewardStars: number) => {
@@ -432,11 +545,13 @@ export function App() {
         ? prev.collectedCardIds
         : [...(prev.collectedCardIds || []), chap.unlockCardId];
       const dqp = prev.dailyQuestProgress || {
-        casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0,
+        casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0, pvpWins: 0,
       };
       const inv = { ...(prev.inventory || {}) };
       const dropBox: PropItemId = chap.order >= 5 ? 'box_mythic' : chap.order >= 3 ? 'box_gold' : 'box_silver';
       inv[dropBox] = (inv[dropBox] || 0) + 1;
+      const bossGear = generateLootGear(chap.order >= 4 ? 'orange' : 'purple', `讨伐世界 BOSS【${chap.bossName}】`);
+      const spRes = applyCappedGrindSp(prev, 40);
 
       return {
         ...prev,
@@ -444,8 +559,10 @@ export function App() {
         totalStarsEarned: prev.totalStarsEarned + chap.chestStars,
         treats: (prev.treats || 0) + chap.chestTreats,
         xp: (prev.xp || 0) + 100,
-        seasonPoints: (prev.seasonPoints || 0) + 100,
+        seasonPoints: spRes.nextSeasonPoints,
+        dailyGrindSp: spRes.nextDailyGrindSp,
         inventory: inv,
+        gearBag: [bossGear, ...(prev.gearBag || [])],
         dailyQuestProgress: { ...dqp, bossHits: dqp.bossHits + 1 },
         defeatedBossIds,
         collectedCardIds,
@@ -465,12 +582,14 @@ export function App() {
     missedCases,
     earnedStars,
     earnedTreats,
+    droppedGears,
   }: {
     paper: ExamPaper;
     record: ExamRecord;
     missedCases: DetectiveCase[];
     earnedStars: number;
     earnedTreats: number;
+    droppedGears: LootGearInstance[];
   }) => {
     setProfile((prev) => {
       const nextFugitives = [...prev.fugitives];
@@ -493,15 +612,13 @@ export function App() {
       });
 
       const dqp = prev.dailyQuestProgress || {
-        casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0,
+        casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0, pvpWins: 0,
       };
       const inv = { ...(prev.inventory || {}) };
-      // 交卷必掉盲盒（>=85分掉白银箱，否则掉青铜箱！）
-      if (record.score >= 85) {
-        inv.box_silver = (inv.box_silver || 0) + 1;
-      } else {
-        inv.box_bronze = (inv.box_bronze || 0) + 1;
-      }
+      if (record.score >= 85) inv.box_silver = (inv.box_silver || 0) + 1;
+      else inv.box_bronze = (inv.box_bronze || 0) + 1;
+
+      const spRes = applyCappedGrindSp(prev, 35);
 
       return {
         ...prev,
@@ -509,11 +626,85 @@ export function App() {
         totalStarsEarned: prev.totalStarsEarned + Math.round(earnedStars * 0.65),
         treats: (prev.treats || 0) + earnedTreats,
         xp: (prev.xp || 0) + 75,
-        seasonPoints: (prev.seasonPoints || 0) + 65,
+        seasonPoints: spRes.nextSeasonPoints,
+        dailyGrindSp: spRes.nextDailyGrindSp,
         inventory: inv,
+        gearBag: [...droppedGears, ...(prev.gearBag || [])],
         dailyQuestProgress: { ...dqp, examsDone: dqp.examsDone + 1 },
         fugitives: nextFugitives,
         examHistory: [record, ...(prev.examHistory || [])].slice(0, 60),
+      };
+    });
+  };
+
+  const handleFinishPvp = ({
+    record,
+    earnedStars,
+    earnedXp,
+    rawSp,
+    droppedGear,
+    missedCases,
+  }: {
+    record: PvpMatchRecord;
+    earnedStars: number;
+    earnedXp: number;
+    rawSp: number;
+    droppedGear: LootGearInstance | null;
+    missedCases: DetectiveCase[];
+  }) => {
+    setProfile((prev) => {
+      const prevPvp = prev.pvp || { rating: 1000, wins: 0, losses: 0, streak: 0, bestStreak: 0, history: [] };
+      const nextRating = Math.max(800, prevPvp.rating + record.ratingDelta);
+      const nextWins = prevPvp.wins + (record.won ? 1 : 0);
+      const nextLosses = prevPvp.losses + (record.won ? 0 : 1);
+      const nextStreak = record.won ? prevPvp.streak + 1 : 0;
+      const nextBestStreak = Math.max(prevPvp.bestStreak, nextStreak);
+
+      const nextFugitives = [...prev.fugitives];
+      missedCases.forEach((mc) => {
+        const idx = nextFugitives.findIndex((f) => f.caseId === mc.id);
+        if (idx >= 0) {
+          nextFugitives[idx] = { ...nextFugitives[idx], status: 'at_large', addedAt: Date.now() };
+        } else {
+          nextFugitives.unshift({
+            caseId: mc.id,
+            suspectName: mc.suspectName,
+            skill: mc.skill,
+            subject: mc.subject,
+            cause: 'concept',
+            addedAt: Date.now(),
+            capturedCount: 0,
+            status: 'at_large',
+          });
+        }
+      });
+
+      const dqp = prev.dailyQuestProgress || {
+        casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0, pvpWins: 0,
+      };
+      const spRes = applyCappedGrindSp(prev, rawSp);
+
+      return {
+        ...prev,
+        stars: prev.stars + earnedStars,
+        totalStarsEarned: prev.totalStarsEarned + earnedStars,
+        xp: (prev.xp || 0) + earnedXp,
+        seasonPoints: spRes.nextSeasonPoints,
+        dailyGrindSp: spRes.nextDailyGrindSp,
+        gearBag: droppedGear ? [droppedGear, ...(prev.gearBag || [])] : prev.gearBag || [],
+        fugitives: nextFugitives,
+        dailyQuestProgress: {
+          ...dqp,
+          pvpWins: (dqp.pvpWins || 0) + (record.won ? 1 : 0),
+        },
+        pvp: {
+          rating: nextRating,
+          wins: nextWins,
+          losses: nextLosses,
+          streak: nextStreak,
+          bestStreak: nextBestStreak,
+          history: [record, ...(prevPvp.history || [])].slice(0, 30),
+        },
       };
     });
   };
@@ -537,6 +728,9 @@ export function App() {
         </button>
 
         <div className="top-stats">
+          <div className="stat-chip" style={{ borderColor: '#F97316', color: '#FDBA74' }} title="圣骑士总战力">
+            ⚔️ {heroPower}
+          </div>
           <div className="stat-chip" style={{ borderColor: '#A855F7', color: '#E9D5FF' }}>
             Lv.{lvl.level}
           </div>
@@ -611,6 +805,13 @@ export function App() {
             onStartCase={(c) => setActiveCase(c)}
             onNavigate={(t) => setActiveTab(t)}
           />
+        ) : activeTab === 'arena' ? (
+          <ArenaPvpView
+            profile={profile}
+            allCases={allCases}
+            onFinishPvp={handleFinishPvp}
+            onEquipLoot={handleEquipLoot}
+          />
         ) : activeTab === 'season' ? (
           <SeasonPassView
             profile={profile}
@@ -633,6 +834,7 @@ export function App() {
             allCases={allCases}
             equippedGear={profile.equippedGear}
             onFinishExam={handleFinishExam}
+            onEquipLoot={handleEquipLoot}
             onPracticeCase={(c) => setActiveCase(c)}
           />
         ) : activeTab === 'english' ? (
@@ -660,6 +862,12 @@ export function App() {
             profile={profile}
             onUnlockGear={handleUnlockGear}
             onEquipGear={handleEquipGear}
+            onEquipLoot={handleEquipLoot}
+            onUnequipLootSlot={handleUnequipLootSlot}
+            onAutoBestEquip={handleAutoBestEquip}
+            onToggleLockLoot={handleToggleLockLoot}
+            onSalvageLoot={handleSalvageLoot}
+            onOrganizeBag={handleOrganizeBag}
             onUnlockSkin={handleUnlockSkin}
             onCraftSkin={handleCraftSkin}
             onEquipSkin={handleEquipSkin}
@@ -686,35 +894,39 @@ export function App() {
       </main>
 
       {!activeCase && activeTab !== 'parent' && (
-        <nav className="bottom-nav" aria-label="主导航">
+        <nav className="bottom-nav" style={{ width: 'min(98vw, 790px)' }} aria-label="主导航">
           <button className={`nav-item ${activeTab === 'home' ? 'active' : ''}`} onClick={() => setActiveTab('home')}>
-            <Home size={19} />
+            <Home size={18} />
             <span>庇护所</span>
           </button>
+          <button className={`nav-item ${activeTab === 'arena' ? 'active' : ''}`} onClick={() => setActiveTab('arena')}>
+            <Swords size={18} />
+            <span>PK排名</span>
+          </button>
+          <button className={`nav-item ${activeTab === 'exams' ? 'active' : ''}`} onClick={() => setActiveTab('exams')}>
+            <ClipboardCheck size={18} />
+            <span>试炼爆装</span>
+          </button>
           <button className={`nav-item ${activeTab === 'season' ? 'active' : ''}`} onClick={() => setActiveTab('season')}>
-            <Crown size={19} />
-            <span>通行证</span>
+            <Crown size={18} />
+            <span>月通行证</span>
             {claimableSeasonCount > 0 && <span className="badge-dot">{claimableSeasonCount}</span>}
           </button>
           <button className={`nav-item ${activeTab === 'map' ? 'active' : ''}`} onClick={() => setActiveTab('map')}>
-            <Compass size={19} />
-            <span>地牢BOSS</span>
-          </button>
-          <button className={`nav-item ${activeTab === 'exams' ? 'active' : ''}`} onClick={() => setActiveTab('exams')}>
-            <ClipboardCheck size={19} />
-            <span>试炼卷</span>
+            <Compass size={18} />
+            <span>BOSS</span>
           </button>
           <button className={`nav-item ${activeTab === 'english' ? 'active' : ''}`} onClick={() => setActiveTab('english')}>
-            <BookOpen size={19} />
+            <BookOpen size={18} />
             <span>英语窟</span>
           </button>
           <button className={`nav-item ${activeTab === 'math' ? 'active' : ''}`} onClick={() => setActiveTab('math')}>
-            <Calculator size={19} />
+            <Calculator size={18} />
             <span>数学牢</span>
           </button>
           <button className={`nav-item ${activeTab === 'wardrobe' ? 'active' : ''}`} onClick={() => setActiveTab('wardrobe')}>
-            <Award size={19} />
-            <span>暗黑宝库</span>
+            <Award size={18} />
+            <span>装备背包</span>
             {(claimableAchCount > 0 || totalBoxes > 0) && (
               <span className="badge-dot">{claimableAchCount + totalBoxes}</span>
             )}

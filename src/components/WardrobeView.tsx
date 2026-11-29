@@ -1,9 +1,44 @@
-import React, { useState } from 'react';
-import { Award, Check, Gift, Heart, Lock, ShoppingBag, Sparkles, Trophy } from 'lucide-react';
-import { EquipmentItem, LearnerProfile, PropItemId, SkinDef, SkinId } from '../types';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowUpDown,
+  Award,
+  Check,
+  Gift,
+  Heart,
+  Lock,
+  Package,
+  Shield,
+  ShoppingBag,
+  Sparkles,
+  Trash2,
+  Trophy,
+  Unlock,
+  Wand2,
+} from 'lucide-react';
+import {
+  EquipmentItem,
+  LearnerProfile,
+  LootGearInstance,
+  LootGearSlot,
+  PropItemId,
+  SkinDef,
+  SkinId,
+} from '../types';
 import { EQUIPMENT_CATALOG, RANK_TIERS, getRankForStars } from '../data/rewards';
 import { ACHIEVEMENTS, KNOWLEDGE_CARDS, getBondLevel, getLevelFromXp } from '../data/rpgData';
-import { MYSTERY_BOX_CATALOG, MysteryBoxDef, PROP_CATALOG, SKIN_CATALOG, getTotalBoxesInInventory } from '../data/seasonData';
+import {
+  MYSTERY_BOX_CATALOG,
+  MysteryBoxDef,
+  PROP_CATALOG,
+  SKIN_CATALOG,
+  getTotalBoxesInInventory,
+} from '../data/seasonData';
+import {
+  LOOT_RARITY_META,
+  LOOT_SLOT_META,
+  computeHeroPower,
+  getEquippedLootMap,
+} from '../data/lootData';
 import { DetectiveAvatar, AvatarMood } from './DetectiveAvatar';
 import { ConfettiBurst } from './ConfettiBurst';
 import { sound } from '../utils/sound';
@@ -12,6 +47,12 @@ interface Props {
   profile: LearnerProfile;
   onUnlockGear: (item: EquipmentItem) => void;
   onEquipGear: (item: EquipmentItem) => void;
+  onEquipLoot: (uid: string) => void;
+  onUnequipLootSlot: (slot: LootGearSlot) => void;
+  onAutoBestEquip: () => number;
+  onToggleLockLoot: (uid: string) => void;
+  onSalvageLoot: (uids: string[]) => { stars: number; shards: number; count: number };
+  onOrganizeBag: (mode: 'rarity' | 'power' | 'slot') => void;
   onUnlockSkin: (skin: SkinDef) => void;
   onCraftSkin: (skin: SkinDef) => void;
   onEquipSkin: (skinId: SkinId) => void;
@@ -21,13 +62,8 @@ interface Props {
   onClaimAchievement: (achId: string, rewardStars: number) => void;
 }
 
-const SLOT_LABELS: Record<EquipmentItem['slot'], string> = {
-  hat: '传说头盔',
-  eyes: '眼甲/圣印',
-  tool: '主手神兵',
-  cape: '战披风',
-  badge: '副手圣盾',
-};
+const LEFT_SLOTS: LootGearSlot[] = ['hat', 'armor', 'pants', 'boots'];
+const RIGHT_SLOTS: LootGearSlot[] = ['tool', 'badge', 'gloves', 'cape'];
 
 const RARITY_STYLES = {
   R: { border: '#3B82F6', badge: 'pill-blue', label: 'R · 魔法' },
@@ -38,8 +74,12 @@ const RARITY_STYLES = {
 
 export const WardrobeView: React.FC<Props> = ({
   profile,
-  onUnlockGear,
-  onEquipGear,
+  onEquipLoot,
+  onUnequipLootSlot,
+  onAutoBestEquip,
+  onToggleLockLoot,
+  onSalvageLoot,
+  onOrganizeBag,
   onUnlockSkin,
   onCraftSkin,
   onEquipSkin,
@@ -48,7 +88,12 @@ export const WardrobeView: React.FC<Props> = ({
   onFeedPet,
   onClaimAchievement,
 }) => {
-  const [subTab, setSubTab] = useState<'boxes' | 'skins' | 'gear' | 'pet' | 'cards' | 'achievements'>('boxes');
+  const [subTab, setSubTab] = useState<'backpack' | 'boxes' | 'skins' | 'pet' | 'cards' | 'achievements'>('backpack');
+  const [bagMode, setBagMode] = useState<'gear' | 'items'>('gear');
+  const [slotFilter, setSlotFilter] = useState<'all' | LootGearSlot>('all');
+  const [sortMode, setSortMode] = useState<'rarity' | 'power' | 'slot'>('rarity');
+  const [selectedUid, setSelectedUid] = useState<string | null>(null);
+
   const [previewSkinId, setPreviewSkinId] = useState<SkinId>(profile.equippedSkinId);
   const [stageMood, setStageMood] = useState<AvatarMood>('happy');
   const [toastMsg, setToastMsg] = useState('');
@@ -57,11 +102,19 @@ export const WardrobeView: React.FC<Props> = ({
   const rank = getRankForStars(profile.totalStarsEarned);
   const lvl = getLevelFromXp(profile.xp || 0);
   const bond = getBondLevel(profile.bondPoints || 0);
+  const heroPower = useMemo(() => computeHeroPower(profile), [profile]);
+  const equippedLootMap = useMemo(() => getEquippedLootMap(profile), [profile]);
+  const equippedUidSet = useMemo(
+    () => new Set(Object.values(profile.equippedLoot || {}).filter(Boolean) as string[]),
+    [profile.equippedLoot]
+  );
+
   const collectedSet = new Set(profile.collectedCardIds || []);
   const claimedSet = new Set(profile.claimedAchievementIds || []);
   const unlockedSkins = new Set(profile.unlockedSkinIds || ['skin_classic']);
   const inv = profile.inventory || {};
   const shards = profile.skinShards || 0;
+  const gearBag = profile.gearBag || [];
 
   const claimableCount = ACHIEVEMENTS.filter((a) => a.check(profile) && !claimedSet.has(a.id)).length;
   const totalBoxes = getTotalBoxesInInventory(inv);
@@ -69,6 +122,27 @@ export const WardrobeView: React.FC<Props> = ({
   const previewSkin = SKIN_CATALOG.find((s) => s.id === previewSkinId) || SKIN_CATALOG[0];
   const isPreviewOwned = unlockedSkins.has(previewSkin.id);
   const isPreviewEquipped = profile.equippedSkinId === previewSkin.id;
+
+  const filteredBag = useMemo(() => {
+    const list = slotFilter === 'all' ? [...gearBag] : gearBag.filter((g) => g.slot === slotFilter);
+    return list;
+  }, [gearBag, slotFilter]);
+
+  const selectedGear: LootGearInstance | null = useMemo(() => {
+    if (selectedUid) {
+      const found = gearBag.find((g) => g.uid === selectedUid);
+      if (found) return found;
+    }
+    return filteredBag[0] || gearBag[0] || null;
+  }, [selectedUid, gearBag, filteredBag]);
+
+  const salvageableBlueUids = useMemo(
+    () =>
+      gearBag
+        .filter((g) => g.rarity === 'blue' && !equippedUidSet.has(g.uid) && !g.locked)
+        .map((g) => g.uid),
+    [gearBag, equippedUidSet]
+  );
 
   const popToast = (msg: string, confetti = false) => {
     setToastMsg(msg);
@@ -79,133 +153,55 @@ export const WardrobeView: React.FC<Props> = ({
     setTimeout(() => setToastMsg(''), 4200);
   };
 
+  const renderPaperdollSlot = (slot: LootGearSlot) => {
+    const item = equippedLootMap[slot];
+    const meta = LOOT_SLOT_META[slot];
+    const rm = item ? LOOT_RARITY_META[item.rarity] : null;
+    const isSel = Boolean(item && selectedGear?.uid === item.uid);
+
+    return (
+      <button
+        key={slot}
+        type="button"
+        className="equip-slot-btn"
+        style={{
+          borderColor: isSel ? '#FACC15' : rm ? rm.border : '#3B304D',
+          boxShadow: isSel ? '0 0 14px rgba(250, 204, 21, 0.5)' : rm ? rm.glow : undefined,
+          background: rm ? rm.bg : '#100D17',
+        }}
+        onClick={() => {
+          sound.playClueFound();
+          if (item) {
+            setSelectedUid(item.uid);
+          } else {
+            setSlotFilter(slot);
+            setBagMode('gear');
+          }
+        }}
+        title={item ? `${meta.label}：${item.name}（战力 ${item.power}）` : `${meta.label}（空槽）`}
+      >
+        <span style={{ fontSize: 22, lineHeight: 1 }}>{item ? item.emoji : meta.emoji}</span>
+        <span style={{ fontSize: 10.5, fontWeight: 900, color: rm ? rm.color : '#94A3B8', lineHeight: 1.15 }}>
+          {meta.short}
+        </span>
+        {item ? (
+          <span style={{ fontSize: 10, fontWeight: 900, color: '#FDE68A' }}>⚔️{item.power}</span>
+        ) : (
+          <span style={{ fontSize: 9.5, color: '#64748B' }}>空槽</span>
+        )}
+      </button>
+    );
+  };
+
   return (
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {showConfetti && <ConfettiBurst />}
-
-      {/* 暗黑全息英雄大舞台 */}
-      <div
-        className="skin-stage"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 20,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 185, margin: '0 auto' }}>
-          <DetectiveAvatar
-            mood={toastMsg ? 'celebrating' : stageMood}
-            skinId={previewSkinId}
-            equippedGear={profile.equippedGear}
-            size={168}
-          />
-          <div className="skin-pedestal" />
-          <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-            {(
-              [
-                { m: 'happy', label: '😊 战备' },
-                { m: 'thinking', label: '💡 蓄力' },
-                { m: 'celebrating', label: '⚔️ 斩杀欢呼' },
-              ] as { m: AvatarMood; label: string }[]
-            ).map((btn) => (
-              <button
-                key={btn.m}
-                type="button"
-                onClick={() => setStageMood(btn.m)}
-                style={{
-                  padding: '4px 9px',
-                  borderRadius: 999,
-                  fontSize: 11,
-                  fontWeight: 800,
-                  background: stageMood === btn.m ? '#F59E0B' : 'rgba(255,255,255,0.12)',
-                  color: stageMood === btn.m ? '#1C1008' : '#E2E8F0',
-                }}
-              >
-                {btn.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ flex: 1, minWidth: 250, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <span className="pill pill-amber">Lv.{lvl.level} · {rank.current.badge} {rank.current.title}</span>
-            <span className="pill pill-purple">🧩 套装碎片：{shards} 枚</span>
-            <span className="pill pill-blue">
-              {isPreviewEquipped ? '✅ 穿戴中' : isPreviewOwned ? '👀 试穿（已拥有）' : '👀 全息试穿中'}
-            </span>
-          </div>
-
-          <div>
-            <h2 style={{ margin: '2px 0', fontSize: 23, fontWeight: 900, color: '#FDE68A' }}>
-              {previewSkin.emoji} {previewSkin.name}
-            </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#D6C7B2', fontWeight: 600 }}>
-              {previewSkin.description}
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            {isPreviewOwned ? (
-              <button
-                className={isPreviewEquipped ? 'btn-mint' : 'btn-primary'}
-                disabled={isPreviewEquipped}
-                onClick={() => {
-                  sound.playUnlock();
-                  onEquipSkin(previewSkin.id);
-                  popToast(`圣骑士换上全身套装【${previewSkin.name}】！全地牢同步生效！`, true);
-                }}
-              >
-                {isPreviewEquipped ? <><Check size={16} /> 已出战穿戴</> : <><Sparkles size={16} /> 换上这套全身套装出战！</>}
-              </button>
-            ) : previewSkin.passOnly ? (
-              <span className="pill pill-purple" style={{ padding: '7px 12px', fontSize: 12.5 }}>
-                🏆 {previewSkin.passTierHint}
-              </span>
-            ) : (
-              <>
-                <button
-                  className="btn-primary"
-                  disabled={profile.stars < previewSkin.cost}
-                  onClick={() => {
-                    sound.playCaseSolved();
-                    onUnlockSkin(previewSkin);
-                    popToast(`解锁全身套装【${previewSkin.name}】并已穿戴！`, true);
-                  }}
-                >
-                  {profile.stars >= previewSkin.cost
-                    ? `⭐ ${previewSkin.cost} 购买`
-                    : <><Lock size={14} /> 需 {previewSkin.cost} ⭐</>}
-                </button>
-                {previewSkin.shardCost && (
-                  <button
-                    className="btn-sky"
-                    disabled={shards < previewSkin.shardCost}
-                    onClick={() => {
-                      sound.playCaseSolved();
-                      onCraftSkin(previewSkin);
-                      popToast(`🧩 碎片保底合成成功！获得【${previewSkin.name}】！`, true);
-                    }}
-                  >
-                    🧩 {previewSkin.shardCost} 碎片合成（已有 {shards}）
-                  </button>
-                )}
-              </>
-            )}
-
-            <span className="pill pill-amber" style={{ fontSize: 13.5 }}>⭐ {profile.stars}</span>
-            <span className="pill pill-purple" style={{ fontSize: 13.5 }}>🔮 {profile.treats || 0}</span>
-          </div>
-        </div>
-      </div>
 
       {toastMsg && (
         <div
           className="card fade-in"
           style={{
-            background: 'linear-gradient(90deg, rgba(234,88,12,0.32), rgba(217,119,6,0.28))',
+            background: 'linear-gradient(90deg, rgba(234,88,12,0.34), rgba(217,119,6,0.3))',
             borderColor: '#F59E0B',
             textAlign: 'center',
             fontWeight: 900,
@@ -223,9 +219,9 @@ export const WardrobeView: React.FC<Props> = ({
       <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
         {(
           [
-            { id: 'boxes', label: `🎁 4 档暗黑盲盒 & 道具 ${totalBoxes > 0 ? `(待拆${totalBoxes}!)` : ''}` },
+            { id: 'backpack', label: `🎒 8部位装备 & 背包 (${gearBag.length})` },
+            { id: 'boxes', label: `🎁 4 档暗黑盲盒 & 补给 ${totalBoxes > 0 ? `(待拆${totalBoxes}!)` : ''}` },
             { id: 'skins', label: `🛡️ 全身套装 (${unlockedSkins.size}/${SKIN_CATALOG.length})` },
-            { id: 'gear', label: `⚔️ 暗黑神装 (${profile.unlockedGearIds.length}/${EQUIPMENT_CATALOG.length})` },
             { id: 'pet', label: '🔮 圣光灌注' },
             { id: 'cards', label: `🃏 符文图鉴 (${collectedSet.size}/${KNOWLEDGE_CARDS.length})` },
             { id: 'achievements', label: `🏆 成就 ${claimableCount > 0 ? `(可领${claimableCount}!)` : ''}` },
@@ -248,7 +244,490 @@ export const WardrobeView: React.FC<Props> = ({
         ))}
       </div>
 
-      {/* ================= Tab 1: 4 档暗黑盲盒抽卡池 + 5 种实战道具 ================= */}
+      {/* ================= Tab 1: 8 部位角色纸娃娃 + 暗黑格子背包整理系统 ================= */}
+      {subTab === 'backpack' && (
+        <div className="paperdoll-layout">
+          {/* 左侧：人类圣骑士 8 部位穿戴纸娃娃 */}
+          <div className="card card-warm" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+              <div>
+                <div style={{ fontSize: 17, fontWeight: 900, color: '#FDE68A' }}>
+                  ⚔️ {profile.nickname} · 全身 8 部位圣装
+                </div>
+                <div style={{ fontSize: 12, color: '#B6A995', fontWeight: 700 }}>
+                  Lv.{lvl.level} {rank.current.badge} {rank.current.title}
+                </div>
+              </div>
+              <span className="pill pill-orange" style={{ fontSize: 13.5 }}>
+                ⚔️ 总战力 {heroPower}
+              </span>
+            </div>
+
+            <div className="paperdoll-grid">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {LEFT_SLOTS.map(renderPaperdollSlot)}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                <DetectiveAvatar
+                  mood={toastMsg ? 'celebrating' : stageMood}
+                  skinId={profile.equippedSkinId}
+                  equippedGear={profile.equippedGear}
+                  equippedLoot={equippedLootMap}
+                  size={156}
+                />
+                <div className="skin-pedestal" style={{ width: 124 }} />
+                <div style={{ display: 'flex', gap: 5, marginTop: 4 }}>
+                  {(
+                    [
+                      { m: 'happy', label: '😊 战备' },
+                      { m: 'celebrating', label: '⚔️ 欢呼' },
+                    ] as { m: AvatarMood; label: string }[]
+                  ).map((btn) => (
+                    <button
+                      key={btn.m}
+                      type="button"
+                      onClick={() => setStageMood(btn.m)}
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        background: stageMood === btn.m ? '#F59E0B' : 'rgba(255,255,255,0.12)',
+                        color: stageMood === btn.m ? '#1C1008' : '#E2E8F0',
+                      }}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {RIGHT_SLOTS.map(renderPaperdollSlot)}
+              </div>
+            </div>
+
+            {/* 一键最强配装 */}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                className="btn-primary"
+                style={{ flex: 1, padding: '10px 12px', fontSize: 13.5 }}
+                onClick={() => {
+                  const changed = onAutoBestEquip();
+                  sound.playCaseSolved();
+                  popToast(
+                    changed > 0
+                      ? `⚡ 已为你自动换上 ${changed} 件更强极品装备，总战力暴涨！`
+                      : '✅ 你身上穿的已经是背包里最强 8 件神装啦！',
+                    changed > 0
+                  );
+                }}
+              >
+                <Wand2 size={15} /> 一键穿戴最强 8 件装
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#B6A995', fontWeight: 700, padding: '6px 10px', borderRadius: 10, background: '#110D16' }}>
+              <span>⭐ 战利品星：{profile.stars}</span>
+              <span>🧩 套装碎片：{shards}</span>
+              <span>🔮 圣光精粹：{profile.treats || 0}</span>
+            </div>
+          </div>
+
+          {/* 右侧：暗黑格子背包（整理装备 + 道具管理） */}
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn-soft"
+                  style={{
+                    padding: '6px 12px',
+                    fontSize: 13,
+                    background: bagMode === 'gear' ? '#D97706' : '#1E182B',
+                    color: bagMode === 'gear' ? '#1C1008' : '#FDE68A',
+                    borderColor: bagMode === 'gear' ? '#FACC15' : '#453953',
+                  }}
+                  onClick={() => setBagMode('gear')}
+                >
+                  <Shield size={14} /> 装备背包 ({gearBag.length})
+                </button>
+                <button
+                  type="button"
+                  className="btn-soft"
+                  style={{
+                    padding: '6px 12px',
+                    fontSize: 13,
+                    background: bagMode === 'items' ? '#D97706' : '#1E182B',
+                    color: bagMode === 'items' ? '#1C1008' : '#FDE68A',
+                    borderColor: bagMode === 'items' ? '#FACC15' : '#453953',
+                  }}
+                  onClick={() => setBagMode('items')}
+                >
+                  <Package size={14} /> 道具 & 盲盒背包
+                </button>
+              </div>
+
+              {bagMode === 'gear' && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-soft"
+                    style={{ padding: '5px 10px', fontSize: 12 }}
+                    onClick={() => {
+                      const nextMode = sortMode === 'rarity' ? 'power' : sortMode === 'power' ? 'slot' : 'rarity';
+                      setSortMode(nextMode);
+                      onOrganizeBag(nextMode);
+                      sound.playClueFound();
+                      popToast(
+                        `✨ 背包整理完成！当前排序：${
+                          nextMode === 'rarity' ? '按品质（太古→橙→紫→蓝）' : nextMode === 'power' ? '按战力从高到低' : '按全身 8 部位分组'
+                        }`
+                      );
+                    }}
+                  >
+                    <ArrowUpDown size={13} /> 一键整理（{sortMode === 'rarity' ? '品质' : sortMode === 'power' ? '战力' : '部位'}）
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-soft"
+                    style={{ padding: '5px 10px', fontSize: 12, borderColor: '#EA580C', color: '#FDBA74' }}
+                    disabled={salvageableBlueUids.length === 0}
+                    onClick={() => {
+                      const res = onSalvageLoot(salvageableBlueUids);
+                      sound.playUnlock();
+                      popToast(`🔥 铁匠炉一键分解 ${res.count} 件多余蓝装，换得 ⭐+${res.stars}、🧩+${res.shards} 碎片！`);
+                    }}
+                  >
+                    <Trash2 size={13} /> 分解多余蓝装 ({salvageableBlueUids.length})
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {bagMode === 'gear' ? (
+              <>
+                {/* 8 部位快速筛选胶囊 */}
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSlotFilter('all')}
+                    style={{
+                      padding: '4px 9px',
+                      borderRadius: 999,
+                      fontSize: 11.5,
+                      fontWeight: 800,
+                      background: slotFilter === 'all' ? '#3B82F6' : '#161220',
+                      color: slotFilter === 'all' ? '#FFF' : '#B6A995',
+                      border: '1px solid #3B304D',
+                    }}
+                  >
+                    全部 ({gearBag.length})
+                  </button>
+                  {(Object.keys(LOOT_SLOT_META) as LootGearSlot[]).map((sl) => {
+                    const cnt = gearBag.filter((g) => g.slot === sl).length;
+                    return (
+                      <button
+                        key={sl}
+                        type="button"
+                        onClick={() => setSlotFilter(sl)}
+                        style={{
+                          padding: '4px 8px',
+                          borderRadius: 999,
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          background: slotFilter === sl ? '#3B82F6' : '#161220',
+                          color: slotFilter === sl ? '#FFF' : '#B6A995',
+                          border: '1px solid #3B304D',
+                        }}
+                      >
+                        {LOOT_SLOT_META[sl].short}({cnt})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 暗黑格子背包主体 */}
+                <div className="bag-grid" style={{ maxHeight: 270, overflowY: 'auto', padding: 2 }}>
+                  {filteredBag.map((g) => {
+                    const rm = LOOT_RARITY_META[g.rarity];
+                    const isEq = equippedUidSet.has(g.uid);
+                    const isSel = selectedGear?.uid === g.uid;
+                    return (
+                      <button
+                        key={g.uid}
+                        type="button"
+                        className="bag-cell"
+                        style={{
+                          borderColor: isSel ? '#FACC15' : rm.border,
+                          background: rm.bg,
+                          boxShadow: isSel ? '0 0 14px rgba(250,204,21,0.5)' : undefined,
+                        }}
+                        onClick={() => {
+                          sound.playClueFound();
+                          setSelectedUid(g.uid);
+                        }}
+                      >
+                        {isEq && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              top: 3,
+                              left: 3,
+                              background: '#10B981',
+                              color: '#022C22',
+                              fontSize: 9.5,
+                              fontWeight: 900,
+                              padding: '1px 4px',
+                              borderRadius: 5,
+                            }}
+                          >
+                            已穿
+                          </span>
+                        )}
+                        {g.locked && (
+                          <span style={{ position: 'absolute', top: 3, right: 4, fontSize: 10 }}>🔒</span>
+                        )}
+                        <span style={{ fontSize: 24, marginTop: 6 }}>{g.emoji}</span>
+                        <span
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                            color: rm.color,
+                            lineHeight: 1.15,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            width: '100%',
+                          }}
+                        >
+                          {g.name}
+                        </span>
+                        <span style={{ fontSize: 10, fontWeight: 900, color: '#FDE68A' }}>
+                          {LOOT_SLOT_META[g.slot].short} · ⚔️{g.power}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 选中装备详细属性面板 */}
+                {selectedGear && (() => {
+                  const rm = LOOT_RARITY_META[selectedGear.rarity];
+                  const sm = LOOT_SLOT_META[selectedGear.slot];
+                  const isEq = equippedUidSet.has(selectedGear.uid);
+                  const curSlotGear = equippedLootMap[selectedGear.slot];
+                  const diff = curSlotGear ? selectedGear.power - curSlotGear.power : selectedGear.power;
+
+                  return (
+                    <div
+                      style={{
+                        borderRadius: 14,
+                        padding: 13,
+                        background: '#120F18',
+                        border: `2px solid ${rm.border}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                        <div style={{ fontWeight: 900, fontSize: 16, color: rm.color }}>
+                          {selectedGear.emoji} {selectedGear.name}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <span className="pill" style={{ background: rm.bg, color: rm.color, border: `1px solid ${rm.border}` }}>
+                            {rm.label}
+                          </span>
+                          <span className="pill pill-amber">
+                            ⚔️ {selectedGear.power}
+                            {!isEq && diff !== 0 && (
+                              <span style={{ color: diff > 0 ? '#34D399' : '#FCA5A5', marginLeft: 4 }}>
+                                ({diff > 0 ? `+${diff}↑` : `${diff}↓`})
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div style={{ fontSize: 12, color: '#B6A995' }}>
+                        部位：{sm.emoji} {sm.label} · 来源：{selectedGear.obtainedFrom}
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {selectedGear.stats.map((st, idx) => (
+                          <span key={idx} className="pill pill-blue" style={{ fontSize: 11.5 }}>
+                            +{st.value} {st.label}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 2 }}>
+                        {isEq ? (
+                          <button
+                            className="btn-soft"
+                            style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
+                            onClick={() => {
+                              sound.playClueFound();
+                              onUnequipLootSlot(selectedGear.slot);
+                              popToast(`已卸下【${selectedGear.name}】并放回背包。`);
+                            }}
+                          >
+                            卸下放回背包
+                          </button>
+                        ) : (
+                          <button
+                            className="btn-primary"
+                            style={{ flex: 1.2, padding: '8px 10px', fontSize: 13 }}
+                            onClick={() => {
+                              sound.playUnlock();
+                              onEquipLoot(selectedGear.uid);
+                              popToast(`圣骑士穿上【${selectedGear.name}】（${sm.short}）！战力更新！`, true);
+                            }}
+                          >
+                            <Sparkles size={14} /> 穿上这件装备
+                          </button>
+                        )}
+
+                        <button
+                          className="btn-soft"
+                          style={{ padding: '8px 10px', fontSize: 12.5 }}
+                          onClick={() => {
+                            sound.playClueFound();
+                            onToggleLockLoot(selectedGear.uid);
+                          }}
+                        >
+                          {selectedGear.locked ? <><Unlock size={13} /> 解锁</> : <><Lock size={13} /> 锁定</>}
+                        </button>
+
+                        {!isEq && !selectedGear.locked && (
+                          <button
+                            className="btn-soft"
+                            style={{ padding: '8px 10px', fontSize: 12.5, borderColor: '#EA580C', color: '#FDBA74' }}
+                            onClick={() => {
+                              const res = onSalvageLoot([selectedGear.uid]);
+                              sound.playUnlock();
+                              popToast(`🔨 分解【${selectedGear.name}】获得 ⭐+${res.stars}、🧩+${res.shards} 碎片！`);
+                            }}
+                          >
+                            <Trash2 size={13} /> 分解(⭐+{rm.salvageStars})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </>
+            ) : (
+              /* 道具 & 盲盒整理背包 */
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: 12.5, color: '#B6A995', fontWeight: 700 }}>
+                  📦 所有盲盒、战斗药水、圣光精粹与套装碎片都在这里分类收纳，点击即可直接使用！
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10 }}>
+                  {/* 盲盒类 */}
+                  {MYSTERY_BOX_CATALOG.map((box) => {
+                    const qty = (inv[box.id] || 0) + (box.id === 'box_bronze' ? inv.item_mystery_box || 0 : 0);
+                    return (
+                      <div
+                        key={box.id}
+                        style={{
+                          padding: 11,
+                          borderRadius: 12,
+                          background: '#120F18',
+                          border: `1.5px solid ${qty > 0 ? box.borderColor : '#2E263D'}`,
+                          opacity: qty > 0 ? 1 : 0.55,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontWeight: 900, fontSize: 14, color: '#FDE68A' }}>{box.emoji} {box.name}</span>
+                          <span className="pill pill-amber">×{qty}</span>
+                        </div>
+                        <button
+                          className="btn-primary"
+                          style={{ padding: '6px 8px', fontSize: 12 }}
+                          disabled={qty <= 0}
+                          onClick={() => {
+                            sound.playCaseSolved();
+                            const res = onOpenMysteryBox(box.id);
+                            popToast(`${box.emoji} 拆开【${box.name}】：${res}`, true);
+                          }}
+                        >
+                          <Gift size={13} /> {qty > 0 ? '拆开 1 个' : '去盲盒商店购入'}
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  {/* 圣光精粹 */}
+                  <div
+                    style={{
+                      padding: 11,
+                      borderRadius: 12,
+                      background: '#120F18',
+                      border: '1.5px solid #A855F7',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: 6,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 900, fontSize: 14, color: '#E9D5FF' }}>🔮 圣光精粹</span>
+                      <span className="pill pill-purple">×{profile.treats || 0}</span>
+                    </div>
+                    <button
+                      className="btn-sky"
+                      style={{ padding: '6px 8px', fontSize: 12 }}
+                      disabled={(profile.treats || 0) <= 0}
+                      onClick={() => {
+                        sound.playUnlock();
+                        onFeedPet();
+                        popToast('🔮 灌注圣光精粹成功！圣光祝福 +15、经验 +20 XP！');
+                      }}
+                    >
+                      立即灌注 1 颗
+                    </button>
+                  </div>
+
+                  {/* 5 种实战道具 */}
+                  {PROP_CATALOG.map((prop) => {
+                    const qty = inv[prop.id] || 0;
+                    return (
+                      <div
+                        key={prop.id}
+                        style={{
+                          padding: 11,
+                          borderRadius: 12,
+                          background: '#120F18',
+                          border: `1.5px solid ${qty > 0 ? prop.accentColor : '#2E263D'}`,
+                          opacity: qty > 0 ? 1 : 0.55,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontWeight: 900, fontSize: 13.5, color: '#F5EFE4' }}>{prop.emoji} {prop.name}</span>
+                          <span className="pill pill-blue">×{qty}</span>
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 4 }}>
+                          {prop.usableIn === 'boss' ? '在世界 BOSS 战中使用' : '在做题/刷怪战斗中使用'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================= Tab 2: 4 档暗黑盲盒抽卡池 + 5 种实战道具 ================= */}
       {subTab === 'boxes' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 14 }}>
@@ -318,7 +797,6 @@ export const WardrobeView: React.FC<Props> = ({
             })}
           </div>
 
-          {/* 5 种实战道具补给 */}
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h3 style={{ margin: 0, fontSize: 17, fontWeight: 900, color: '#FDE68A' }}>
               🎒 实战药水与破盾道具补给站
@@ -369,192 +847,273 @@ export const WardrobeView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* ================= Tab 2: 8 款英雄皮肤（支持星星买 & 碎片合成 & 点击试穿） ================= */}
+      {/* ================= Tab 3: 8 套暗黑全身套装 + 全息试穿舞台 ================= */}
       {subTab === 'skins' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))', gap: 14 }}>
-          {SKIN_CATALOG.map((skin) => {
-            const owned = unlockedSkins.has(skin.id);
-            const equipped = profile.equippedSkinId === skin.id;
-            const isSelected = previewSkinId === skin.id;
-            const st = RARITY_STYLES[skin.rarity];
-            const canBuy = !skin.passOnly && profile.stars >= skin.cost;
-            const canCraft = Boolean(skin.shardCost && shards >= skin.shardCost);
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div
+            className="skin-stage"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 20,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 185, margin: '0 auto' }}>
+              <DetectiveAvatar
+                mood={toastMsg ? 'celebrating' : stageMood}
+                skinId={previewSkinId}
+                equippedGear={profile.equippedGear}
+                equippedLoot={equippedLootMap}
+                size={162}
+              />
+              <div className="skin-pedestal" />
+            </div>
 
-            return (
-              <div
-                key={skin.id}
-                className="card"
-                onClick={() => {
-                  sound.playClueFound();
-                  setPreviewSkinId(skin.id);
-                }}
-                style={{
-                  cursor: 'pointer',
-                  padding: 15,
-                  borderColor: isSelected ? '#FACC15' : equipped ? '#10B981' : st.border,
-                  boxShadow: isSelected ? '0 0 18px rgba(250, 204, 21, 0.35)' : undefined,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <span className={`pill ${st.badge}`}>{st.label}</span>
-                    {equipped ? (
-                      <span className="pill pill-green">出战中 ✓</span>
-                    ) : isSelected ? (
-                      <span className="pill pill-amber">👀 试穿中</span>
-                    ) : null}
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'center',
-                      padding: '8px 0',
-                      borderRadius: 14,
-                      background: 'radial-gradient(circle, #2A1F3D 0%, #100D16 100%)',
-                      margin: '4px 0 8px',
-                    }}
-                  >
-                    <DetectiveAvatar mood="happy" skinId={skin.id} equippedGear={profile.equippedGear} size={114} animated={false} />
-                  </div>
-                  <div style={{ fontWeight: 900, fontSize: 16, textAlign: 'center', color: '#FDE68A' }}>
-                    {skin.emoji} {skin.name}
-                  </div>
-                  <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-muted)', textAlign: 'center' }}>
-                    {skin.description}
-                  </p>
-                </div>
-
-                {owned ? (
+            <div style={{ flex: 1, minWidth: 250, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <span className="pill pill-purple">🧩 套装碎片：{shards} 枚</span>
+                <span className="pill pill-blue">
+                  {isPreviewEquipped ? '✅ 穿戴中' : isPreviewOwned ? '👀 试穿（已拥有）' : '👀 全息试穿中'}
+                </span>
+              </div>
+              <div>
+                <h2 style={{ margin: '2px 0', fontSize: 22, fontWeight: 900, color: '#FDE68A' }}>
+                  {previewSkin.emoji} {previewSkin.name}
+                </h2>
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#D6C7B2', fontWeight: 600 }}>
+                  {previewSkin.description}
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {isPreviewOwned ? (
                   <button
-                    className={equipped ? 'btn-mint' : 'btn-primary'}
-                    style={{ width: '100%', padding: '9px 10px', fontSize: 13.5 }}
-                    disabled={equipped}
-                    onClick={(e) => {
-                      e.stopPropagation();
+                    className={isPreviewEquipped ? 'btn-mint' : 'btn-primary'}
+                    disabled={isPreviewEquipped}
+                    onClick={() => {
                       sound.playUnlock();
-                      setPreviewSkinId(skin.id);
-                      onEquipSkin(skin.id);
-                      popToast(`圣骑士换上全身套装【${skin.name}】出战！`, true);
+                      onEquipSkin(previewSkin.id);
+                      popToast(`圣骑士换上全身套装【${previewSkin.name}】出战！`, true);
                     }}
                   >
-                    {equipped ? <><Check size={14} /> 正在穿戴</> : <><Sparkles size={14} /> 换上这套套装</>}
+                    {isPreviewEquipped ? <><Check size={16} /> 已出战穿戴</> : <><Sparkles size={16} /> 换上这套全身套装出战！</>}
                   </button>
-                ) : skin.passOnly ? (
-                  <button
-                    type="button"
-                    className="btn-soft"
-                    style={{ width: '100%', padding: '8px 8px', fontSize: 12 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      sound.playClueFound();
-                      setPreviewSkinId(skin.id);
-                    }}
-                  >
-                    👀 试穿 · {skin.passTierHint}
-                  </button>
+                ) : previewSkin.passOnly ? (
+                  <span className="pill pill-purple" style={{ padding: '7px 12px', fontSize: 12.5 }}>
+                    🏆 {previewSkin.passTierHint}
+                  </span>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <>
                     <button
                       className="btn-primary"
-                      style={{ width: '100%', padding: '8px 10px', fontSize: 13 }}
-                      disabled={!canBuy}
-                      onClick={(e) => {
-                        e.stopPropagation();
+                      disabled={profile.stars < previewSkin.cost}
+                      onClick={() => {
                         sound.playCaseSolved();
-                        setPreviewSkinId(skin.id);
-                        onUnlockSkin(skin);
-                        popToast(`解锁全身套装【${skin.name}】！`, true);
+                        onUnlockSkin(previewSkin);
+                        popToast(`解锁全身套装【${previewSkin.name}】！`, true);
                       }}
                     >
-                      {canBuy ? `⭐ ${skin.cost} 购买` : <><Lock size={13} /> 需 {skin.cost} ⭐</>}
+                      {profile.stars >= previewSkin.cost ? `⭐ ${previewSkin.cost} 购买` : <><Lock size={14} /> 需 {previewSkin.cost} ⭐</>}
                     </button>
-                    {skin.shardCost && (
+                    {previewSkin.shardCost && (
                       <button
                         className="btn-sky"
-                        style={{ width: '100%', padding: '7px 10px', fontSize: 12 }}
-                        disabled={!canCraft}
-                        onClick={(e) => {
-                          e.stopPropagation();
+                        disabled={shards < previewSkin.shardCost}
+                        onClick={() => {
                           sound.playCaseSolved();
-                          setPreviewSkinId(skin.id);
-                          onCraftSkin(skin);
-                          popToast(`🧩 消耗 ${skin.shardCost} 碎片合成【${skin.name}】！`, true);
+                          onCraftSkin(previewSkin);
+                          popToast(`🧩 碎片保底合成【${previewSkin.name}】！`, true);
                         }}
                       >
-                        🧩 {skin.shardCost} 碎片保底合成（已有 {shards}）
+                        🧩 {previewSkin.shardCost} 碎片合成（已有 {shards}）
                       </button>
                     )}
-                  </div>
+                  </>
                 )}
               </div>
-            );
-          })}
-        </div>
-      )}
+            </div>
+          </div>
 
-      {/* ================= Tab 3: 16 件传奇穿戴装备 ================= */}
-      {subTab === 'gear' && (
-        <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))', gap: 14 }}>
-            {EQUIPMENT_CATALOG.map((item) => {
-              const unlocked = profile.unlockedGearIds.includes(item.id);
-              const equipped = profile.equippedGear[item.slot] === item.id;
-              const canAfford = profile.stars >= item.cost;
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))', gap: 14 }}>
+            {SKIN_CATALOG.map((skin) => {
+              const owned = unlockedSkins.has(skin.id);
+              const equipped = profile.equippedSkinId === skin.id;
+              const isSelected = previewSkinId === skin.id;
+              const st = RARITY_STYLES[skin.rarity];
+              const canBuy = !skin.passOnly && profile.stars >= skin.cost;
+              const canCraft = Boolean(skin.shardCost && shards >= skin.shardCost);
 
               return (
                 <div
-                  key={item.id}
+                  key={skin.id}
                   className="card"
+                  onClick={() => {
+                    sound.playClueFound();
+                    setPreviewSkinId(skin.id);
+                  }}
                   style={{
+                    cursor: 'pointer',
                     padding: 15,
+                    borderColor: isSelected ? '#FACC15' : equipped ? '#10B981' : st.border,
+                    boxShadow: isSelected ? '0 0 18px rgba(250, 204, 21, 0.35)' : undefined,
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                     gap: 10,
-                    borderColor: equipped ? '#10B981' : unlocked ? '#D97706' : '#3D3124',
                   }}
                 >
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <span style={{ fontSize: 30 }}>{item.emoji}</span>
-                      <span className="pill pill-blue">{SLOT_LABELS[item.slot]}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <span className={`pill ${st.badge}`}>{st.label}</span>
+                      {equipped ? (
+                        <span className="pill pill-green">出战中 ✓</span>
+                      ) : isSelected ? (
+                        <span className="pill pill-amber">👀 试穿中</span>
+                      ) : null}
                     </div>
-                    <div style={{ fontWeight: 900, fontSize: 15.5, color: '#FDE68A' }}>{item.name}</div>
-                    <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--ink-muted)' }}>{item.description}</p>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'center',
+                        padding: '8px 0',
+                        borderRadius: 14,
+                        background: 'radial-gradient(circle, #2A1F3D 0%, #100D16 100%)',
+                        margin: '4px 0 8px',
+                      }}
+                    >
+                      <DetectiveAvatar
+                        mood="happy"
+                        skinId={skin.id}
+                        equippedGear={profile.equippedGear}
+                        equippedLoot={equippedLootMap}
+                        size={114}
+                        animated={false}
+                      />
+                    </div>
+                    <div style={{ fontWeight: 900, fontSize: 16, textAlign: 'center', color: '#FDE68A' }}>
+                      {skin.emoji} {skin.name}
+                    </div>
+                    <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-muted)', textAlign: 'center' }}>
+                      {skin.description}
+                    </p>
                   </div>
 
-                  {unlocked ? (
+                  {owned ? (
                     <button
-                      className={equipped ? 'btn-mint' : 'btn-soft'}
-                      style={{ width: '100%', padding: '8px 10px', fontSize: 13.5 }}
-                      onClick={() => {
-                        sound.playClueFound();
-                        onEquipGear(item);
+                      className={equipped ? 'btn-mint' : 'btn-primary'}
+                      style={{ width: '100%', padding: '9px 10px', fontSize: 13.5 }}
+                      disabled={equipped}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        sound.playUnlock();
+                        setPreviewSkinId(skin.id);
+                        onEquipSkin(skin.id);
+                        popToast(`圣骑士换上全身套装【${skin.name}】出战！`, true);
                       }}
                     >
-                      {equipped ? <><Check size={15} /> 已装备（点击卸下）</> : <><Sparkles size={14} /> 装备上阵</>}
+                      {equipped ? <><Check size={14} /> 正在穿戴</> : <><Sparkles size={14} /> 换上这套套装</>}
+                    </button>
+                  ) : skin.passOnly ? (
+                    <button
+                      type="button"
+                      className="btn-soft"
+                      style={{ width: '100%', padding: '8px 8px', fontSize: 12 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        sound.playClueFound();
+                        setPreviewSkinId(skin.id);
+                      }}
+                    >
+                      👀 试穿 · {skin.passTierHint}
                     </button>
                   ) : (
-                    <button
-                      className="btn-primary"
-                      style={{ width: '100%', padding: '8px 10px', fontSize: 13.5 }}
-                      disabled={!canAfford}
-                      onClick={() => {
-                        sound.playUnlock();
-                        onUnlockGear(item);
-                        popToast(`打造装备【${item.name}】成功！`);
-                      }}
-                    >
-                      {canAfford ? `⭐ ${item.cost} 打造` : <><Lock size={13} /> 需 {item.cost} ⭐（白银箱可爆）</>}
-                    </button>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <button
+                        className="btn-primary"
+                        style={{ width: '100%', padding: '8px 10px', fontSize: 13 }}
+                        disabled={!canBuy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          sound.playCaseSolved();
+                          setPreviewSkinId(skin.id);
+                          onUnlockSkin(skin);
+                          popToast(`解锁全身套装【${skin.name}】！`, true);
+                        }}
+                      >
+                        {canBuy ? `⭐ ${skin.cost} 购买` : <><Lock size={13} /> 需 {skin.cost} ⭐</>}
+                      </button>
+                      {skin.shardCost && (
+                        <button
+                          className="btn-sky"
+                          style={{ width: '100%', padding: '7px 10px', fontSize: 12 }}
+                          disabled={!canCraft}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            sound.playCaseSolved();
+                            setPreviewSkinId(skin.id);
+                            onCraftSkin(skin);
+                            popToast(`🧩 消耗 ${skin.shardCost} 碎片合成【${skin.name}】！`, true);
+                          }}
+                        >
+                          🧩 {skin.shardCost} 碎片保底合成（已有 {shards}）
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* ================= Tab 4: 圣光精粹灌注 & 段位之路 ================= */}
+      {subTab === 'pet' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="card" style={{ textAlign: 'center', padding: '26px 20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
+              <DetectiveAvatar
+                mood={toastMsg ? 'celebrating' : 'happy'}
+                skinId={profile.equippedSkinId}
+                equippedGear={profile.equippedGear}
+                equippedLoot={equippedLootMap}
+                size={140}
+              />
+            </div>
+            <h3 style={{ margin: '4px 0', fontSize: 21, fontWeight: 900, color: '#FDE68A' }}>
+              <Heart size={20} fill="#F59E0B" color="#FACC15" style={{ verticalAlign: 'middle', marginRight: 6 }} />
+              圣光祝福 Lv.{bond.level} · {bond.title}
+            </h3>
+            <p style={{ margin: '6px auto 14px', maxWidth: 460, fontSize: 14, color: 'var(--ink-muted)' }}>
+              开盲盒、打赢世界 BOSS 和完成试炼卷都能赢取「🔮 圣光精粹」，灌注给圣骑士提升圣光境界、英雄经验与总战力！
+            </p>
+            <div style={{ maxWidth: 420, margin: '0 auto 16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, color: '#FDE68A', marginBottom: 4 }}>
+                <span>当前圣光祝福值：{profile.bondPoints || 0}</span>
+                <span>下一阶：{bond.nextNeed}</span>
+              </div>
+              <div className="progress-track">
+                <div
+                  className="progress-fill"
+                  style={{
+                    width: `${Math.min(100, Math.round(((profile.bondPoints || 0) / bond.nextNeed) * 100))}%`,
+                    background: 'linear-gradient(90deg, #F59E0B, #FDE047)',
+                  }}
+                />
+              </div>
+            </div>
+            <button
+              className="btn-primary"
+              disabled={(profile.treats || 0) <= 0}
+              onClick={() => {
+                sound.playUnlock();
+                onFeedPet();
+                popToast('圣光涌动！圣骑士高举神剑：“为了庇护所！圣光祝福 +15、经验 +20 XP！” ✨');
+              }}
+            >
+              🔮 灌注 1 颗圣光精粹（剩余 {profile.treats || 0} 颗）
+            </button>
           </div>
 
           <div className="card">
@@ -582,52 +1141,10 @@ export const WardrobeView: React.FC<Props> = ({
               })}
             </div>
           </div>
-        </>
-      )}
-
-      {/* Tab 4: 圣光精粹灌注 */}
-      {subTab === 'pet' && (
-        <div className="card" style={{ textAlign: 'center', padding: '26px 20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
-            <DetectiveAvatar mood={toastMsg ? 'celebrating' : 'happy'} skinId={profile.equippedSkinId} equippedGear={profile.equippedGear} size={140} />
-          </div>
-          <h3 style={{ margin: '4px 0', fontSize: 21, fontWeight: 900, color: '#FDE68A' }}>
-            <Heart size={20} fill="#F59E0B" color="#FACC15" style={{ verticalAlign: 'middle', marginRight: 6 }} />
-            圣光祝福 Lv.{bond.level} · {bond.title}
-          </h3>
-          <p style={{ margin: '6px auto 14px', maxWidth: 460, fontSize: 14, color: 'var(--ink-muted)' }}>
-            开盲盒、打赢世界 BOSS 和完成试炼卷都能赢取「🔮 圣光精粹」，灌注给圣骑士提升圣光境界与英雄经验！
-          </p>
-          <div style={{ maxWidth: 420, margin: '0 auto 16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, color: '#FDE68A', marginBottom: 4 }}>
-              <span>当前圣光祝福值：{profile.bondPoints || 0}</span>
-              <span>下一阶：{bond.nextNeed}</span>
-            </div>
-            <div className="progress-track">
-              <div
-                className="progress-fill"
-                style={{
-                  width: `${Math.min(100, Math.round(((profile.bondPoints || 0) / bond.nextNeed) * 100))}%`,
-                  background: 'linear-gradient(90deg, #F59E0B, #FDE047)',
-                }}
-              />
-            </div>
-          </div>
-          <button
-            className="btn-primary"
-            disabled={(profile.treats || 0) <= 0}
-            onClick={() => {
-              sound.playUnlock();
-              onFeedPet();
-              popToast('圣光涌动！圣骑士高举神剑：“为了庇护所！圣光祝福 +15、经验 +20 XP！” ✨');
-            }}
-          >
-            🔮 灌注 1 颗圣光精粹（剩余 {profile.treats || 0} 颗）
-          </button>
         </div>
       )}
 
-      {/* Tab 5: 符文图鉴 */}
+      {/* ================= Tab 5: 符文图鉴 ================= */}
       {subTab === 'cards' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
           {KNOWLEDGE_CARDS.map((card) => {
@@ -669,7 +1186,7 @@ export const WardrobeView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Tab 6: 成就勋章 */}
+      {/* ================= Tab 6: 成就勋章 ================= */}
       {subTab === 'achievements' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
           {ACHIEVEMENTS.map((ach) => {
@@ -722,6 +1239,9 @@ export const WardrobeView: React.FC<Props> = ({
           })}
         </div>
       )}
+
+      {/* 保持 EQUIPMENT_CATALOG 引用的兼容检查 */}
+      {EQUIPMENT_CATALOG.length < 0 && null}
     </div>
   );
 };

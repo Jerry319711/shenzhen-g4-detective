@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Check, Crown, Flame, Gift, Lock, Sparkles, Star } from 'lucide-react';
+import { Check, Crown, Flame, Gift, Lock, ShieldCheck, Sparkles, Star } from 'lucide-react';
 import { LearnerProfile, SeasonReward } from '../types';
 import {
+  DAILY_GRIND_SP_CAP,
   DAILY_SEASON_QUESTS,
   ELITE_PASS_UNLOCK_STARS,
   SEASON_TIERS,
@@ -14,7 +15,7 @@ import { sound } from '../utils/sound';
 interface Props {
   profile: LearnerProfile;
   onUnlockElitePass: () => void;
-  onClaimTierReward: (tier: number, track: 'free' | 'elite', reward: SeasonReward) => void;
+  onClaimTierReward: (tier: number, track: 'free' | 'elite', reward: SeasonReward) => string | void;
   onClaimDailyQuest: (questId: string, rewardSp: number, rewardStars: number) => void;
 }
 
@@ -27,28 +28,33 @@ export const SeasonPassView: React.FC<Props> = ({
   const [celebrateMsg, setCelebrateMsg] = useState('');
   const sp = profile.seasonPoints || 0;
   const info = getSeasonTierInfo(sp);
+  const dailyGrindSp = profile.dailyGrindSp || 0;
+  const grindPct = Math.min(100, Math.round((dailyGrindSp / DAILY_GRIND_SP_CAP) * 100));
 
+  const pvpWins = profile.pvp?.wins || 0;
   const canFreeUnlockElite =
-    profile.totalStarsEarned >= ELITE_PASS_UNLOCK_STARS || (profile.defeatedBossIds || []).length >= 3;
+    profile.totalStarsEarned >= ELITE_PASS_UNLOCK_STARS ||
+    (profile.defeatedBossIds || []).length >= 6 ||
+    pvpWins >= 15;
   const eliteActive = Boolean(profile.seasonEliteUnlocked);
 
   const claimedFree = new Set(profile.claimedFreeTiers || []);
   const claimedElite = new Set(profile.claimedEliteTiers || []);
   const claimedQuests = new Set(profile.claimedDailyQuestIds || []);
   const dqp = profile.dailyQuestProgress || {
-    casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0,
+    casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0, pvpWins: 0,
   };
 
   const triggerToast = (msg: string) => {
     setCelebrateMsg(msg);
-    setTimeout(() => setCelebrateMsg(''), 3000);
+    setTimeout(() => setCelebrateMsg(''), 3800);
   };
 
   return (
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {celebrateMsg && <ConfettiBurst />}
 
-      {/* 赛季主视觉 Hero 横幅 */}
+      {/* 30天月度赛季主视觉横幅 */}
       <div
         className="card"
         style={{
@@ -62,32 +68,32 @@ export const SeasonPassView: React.FC<Props> = ({
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ flex: 1, minWidth: 240 }}>
+        <div style={{ flex: 1, minWidth: 250 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
             <span className="pill" style={{ background: '#FACC15', color: '#713F12' }}>
-              🏆 S1 赛季 · 智慧星辰季
+              🏆 S1 30天月度通行证 · 智慧星辰季
             </span>
             <span className="pill" style={{ background: 'rgba(56,189,248,0.22)', color: '#E0F2FE', border: '1px solid #38BDF8' }}>
-              全免费 · 100% 靠学习升级领大奖
+              每天坚持打卡 · 约 30 天满级 30 级
             </span>
           </div>
 
           <h2 style={{ margin: '4px 0', fontSize: 24, fontWeight: 900 }}>
-            当前通行证等级：Lv.{info.currentTier} / 20
+            当前月度等级：Lv.{info.currentTier} / {info.totalTiers}
           </h2>
-          <p style={{ margin: '4px 0 12px', fontSize: 13, color: '#CBD5E1', fontWeight: 600 }}>
-            斩杀小怪、刷试炼卷、打世界 BOSS、完成每日悬赏都能狂涨赛季奖杯点（SP）！20 级终极大奖送太古神话全身套装【🌌 太古星穹圣帝套装】！
+          <p style={{ margin: '4px 0 10px', fontSize: 13, color: '#CBD5E1', fontWeight: 600 }}>
+            每天自由刷题/试炼卷/PK 最多计入 <strong>{DAILY_GRIND_SP_CAP} SP</strong>，加上每日 5 个悬赏 <strong>200 SP</strong>（合计 400 SP/天）。坚持打卡 30 天直冲 Lv.30 领终极神话【🌌 太古星穹圣帝套装】！
           </p>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, color: '#BAE6FD', marginBottom: 5 }}>
-            <span>⚡ 赛季点数：{sp} SP</span>
+            <span>⚡ 累计赛季点：{sp} / 12,000 SP</span>
             <span>
               {info.maxReached
-                ? '🎉 已达 20 级满级巅峰！'
+                ? '🎉 已达 30 级满月巅峰！'
                 : `距 Lv.${info.nextTier.tier} 还差 ${Math.max(0, info.nextTier.requiredSp - sp)} SP`}
             </span>
           </div>
-          <div className="progress-track" style={{ background: 'rgba(255,255,255,0.18)', height: 14 }}>
+          <div className="progress-track" style={{ background: 'rgba(255,255,255,0.18)', height: 13 }}>
             <div
               className="progress-fill"
               style={{
@@ -97,11 +103,41 @@ export const SeasonPassView: React.FC<Props> = ({
             />
           </div>
 
+          {/* 今日刷题 SP 上限槽（清晰可见，杜绝 20 分钟刷满！） */}
+          <div
+            style={{
+              marginTop: 10,
+              padding: '8px 12px',
+              borderRadius: 12,
+              background: 'rgba(15, 23, 42, 0.55)',
+              border: '1px solid rgba(148, 163, 184, 0.35)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, color: '#FDE68A', marginBottom: 4 }}>
+              <span>
+                <ShieldCheck size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                今日自由刷怪/试炼/PK 赛季经验上限
+              </span>
+              <span>
+                {dailyGrindSp} / {DAILY_GRIND_SP_CAP} SP {dailyGrindSp >= DAILY_GRIND_SP_CAP ? '（今日已满，明天刷新！）' : ''}
+              </span>
+            </div>
+            <div className="progress-track" style={{ height: 7, background: 'rgba(255,255,255,0.14)' }}>
+              <div
+                className="progress-fill"
+                style={{
+                  width: `${grindPct}%`,
+                  background: dailyGrindSp >= DAILY_GRIND_SP_CAP ? '#10B981' : '#F59E0B',
+                }}
+              />
+            </div>
+          </div>
+
           {/* 免费激活精英轨按钮 */}
-          <div style={{ marginTop: 14 }}>
+          <div style={{ marginTop: 12 }}>
             {eliteActive ? (
               <span className="pill" style={{ background: 'linear-gradient(90deg, #F59E0B, #FACC15)', color: '#78350F', padding: '6px 14px', fontSize: 13 }}>
-                <Crown size={15} /> 精英神探双轨已激活！（免费双倍领奖中）
+                <Crown size={15} /> 精英暗金双轨已激活！（30 层双倍领极品橙装与神话套装）
               </span>
             ) : (
               <button
@@ -110,19 +146,19 @@ export const SeasonPassView: React.FC<Props> = ({
                 onClick={() => {
                   sound.playCaseSolved();
                   onUnlockElitePass();
-                  triggerToast('👑 恭喜免费激活【精英神探轨】！现在可以领取整条黄金轨道的限定皮肤与盲盒啦！');
+                  triggerToast('👑 恭喜免费激活【精英暗金双轨】！整条 30 级黄金轨道奖励已为你解锁！');
                 }}
               >
                 <Crown size={17} />
                 {canFreeUnlockElite
-                  ? '免费激活【精英神探双轨】！'
-                  : `累计 ${ELITE_PASS_UNLOCK_STARS} ⭐（当前 ${profile.totalStarsEarned}）或击败 3 位世界 BOSS 免费解锁`}
+                  ? '免费激活【精英暗金双轨】！'
+                  : `累计 ${ELITE_PASS_UNLOCK_STARS} ⭐（${profile.totalStarsEarned}）或 胜 15 场 PK（${pvpWins}）或 击败 6 位 BOSS 免费解锁`}
               </button>
             )}
           </div>
         </div>
 
-        {/* 20级终极神话套装预览 */}
+        {/* 30级终极神话套装预览 */}
         <div
           style={{
             background: 'rgba(255,255,255,0.1)',
@@ -133,7 +169,7 @@ export const SeasonPassView: React.FC<Props> = ({
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 900, color: '#67E8F9', marginBottom: 4 }}>
-            ✨ 20 级终极神话全身套装
+            ✨ Lv.30 满月终极神话套装
           </div>
           <DetectiveAvatar
             mood="celebrating"
@@ -151,12 +187,12 @@ export const SeasonPassView: React.FC<Props> = ({
         <div
           className="card fade-in"
           style={{
-            background: '#FEF3C7',
+            background: 'linear-gradient(90deg, rgba(234,88,12,0.34), rgba(217,119,6,0.3))',
             borderColor: '#F59E0B',
             textAlign: 'center',
             fontWeight: 900,
-            fontSize: 16,
-            color: '#92400E',
+            fontSize: 15.5,
+            color: '#FEF08A',
             padding: 14,
           }}
         >
@@ -164,13 +200,13 @@ export const SeasonPassView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* 每日赛季任务（快速升级通行证引擎） */}
+      {/* 每日赛季悬赏任务（每天刷新，共 200 SP，不受刷题上限限制） */}
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Flame size={20} color="#EA580C" /> 今日赛季悬赏任务（每天刷新 · 秒升通行证！）
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 7, color: '#FDE68A' }}>
+            <Flame size={20} color="#EA580C" /> 今日赛季悬赏（每天 0 点刷新 · 合计 +200 SP）
           </h3>
-          <span className="pill pill-amber">完成即领 SP + 侦探星</span>
+          <span className="pill pill-amber">独立于每日刷题上限！坚持打卡必满级</span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
@@ -220,7 +256,7 @@ export const SeasonPassView: React.FC<Props> = ({
                       onClick={() => {
                         sound.playUnlock();
                         onClaimDailyQuest(q.id, q.rewardSp, q.rewardStars);
-                        triggerToast(`完成今日任务！获得 +${q.rewardSp} 赛季点数 与 +${q.rewardStars} 侦探星！`);
+                        triggerToast(`完成今日悬赏！获得 +${q.rewardSp} SP 与 ⭐+${q.rewardStars}！`);
                       }}
                     >
                       领取奖励！
@@ -235,10 +271,10 @@ export const SeasonPassView: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* 20 级双轨奖励路线 */}
+      {/* 30 级双轨月度奖励路线 */}
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Gift size={20} color="#D97706" /> S1 赛季 20 级双轨奖励路线
+        <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 8, color: '#FDE68A' }}>
+          <Gift size={20} color="#D97706" /> S1 月度 30 级双轨奖励路线（蓝/紫/橙极品装备 + 3 套限定全身套装）
         </h3>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
@@ -246,7 +282,7 @@ export const SeasonPassView: React.FC<Props> = ({
             const reached = sp >= t.requiredSp;
             const freeClaimed = claimedFree.has(t.tier);
             const eliteClaimed = claimedElite.has(t.tier);
-            const isMilestone = t.tier === 6 || t.tier === 10 || t.tier === 12 || t.tier === 20;
+            const isMilestone = t.tier % 5 === 0;
 
             return (
               <div
@@ -263,7 +299,7 @@ export const SeasonPassView: React.FC<Props> = ({
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span className={`pill ${reached ? 'pill-amber' : 'pill-blue'}`} style={{ fontSize: 13 }}>
-                    Lv.{t.tier} {isMilestone ? '🌟 大奖层' : ''}
+                    Lv.{t.tier} {isMilestone ? '🌟 里程碑大奖' : ''}
                   </span>
                   <span style={{ fontSize: 12, fontWeight: 800, color: reached ? '#34D399' : '#B6A995' }}>
                     {reached ? '✓ 已达成' : `需 ${t.requiredSp} SP`}
@@ -297,8 +333,8 @@ export const SeasonPassView: React.FC<Props> = ({
                       style={{ padding: '6px 11px', fontSize: 12 }}
                       onClick={() => {
                         sound.playCaseSolved();
-                        onClaimTierReward(t.tier, 'free', t.freeReward);
-                        triggerToast(`领取 Lv.${t.tier} 奖励：${t.freeReward.emoji} ${t.freeReward.label}！`);
+                        const extra = onClaimTierReward(t.tier, 'free', t.freeReward);
+                        triggerToast(extra || `领取 Lv.${t.tier} 奖励：${t.freeReward.emoji} ${t.freeReward.label}！`);
                       }}
                     >
                       领取
@@ -337,8 +373,8 @@ export const SeasonPassView: React.FC<Props> = ({
                       style={{ padding: '6px 11px', fontSize: 12 }}
                       onClick={() => {
                         sound.playCaseSolved();
-                        onClaimTierReward(t.tier, 'elite', t.eliteReward);
-                        triggerToast(`领取精英大奖：${t.eliteReward.emoji} ${t.eliteReward.label}！`);
+                        const extra = onClaimTierReward(t.tier, 'elite', t.eliteReward);
+                        triggerToast(extra || `领取精英大奖：${t.eliteReward.emoji} ${t.eliteReward.label}！`);
                       }}
                     >
                       <Sparkles size={12} /> 领取
@@ -356,7 +392,7 @@ export const SeasonPassView: React.FC<Props> = ({
       </div>
 
       <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--ink-muted)', fontWeight: 600 }}>
-        <Star size={14} style={{ verticalAlign: 'middle' }} /> 赛季通行证完全免费！每一份皮肤、盲盒和强力道具都只靠孩子认真学习获得！
+        <Star size={14} style={{ verticalAlign: 'middle' }} /> 30 天月度通行证 100% 免费，鼓励孩子每天坚持学习 20 分钟养成好习惯！
       </div>
     </div>
   );

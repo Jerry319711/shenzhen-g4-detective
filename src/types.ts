@@ -124,6 +124,64 @@ export interface FugitiveEntry {
   status: 'at_large' | 'captured';
 }
 
+export type LootGearSlot =
+  | 'hat'
+  | 'armor'
+  | 'pants'
+  | 'gloves'
+  | 'boots'
+  | 'tool'
+  | 'badge'
+  | 'cape';
+
+export type LootRarity = 'blue' | 'purple' | 'orange' | 'mythic';
+
+export interface GearStat {
+  label: string;
+  value: number;
+}
+
+export interface LootGearInstance {
+  uid: string;
+  templateId: string;
+  name: string;
+  slot: LootGearSlot;
+  rarity: LootRarity;
+  power: number;
+  stats: GearStat[];
+  emoji: string;
+  accentColor: string;
+  secondaryColor?: string;
+  visualStyle?: 'steel' | 'frost' | 'flame' | 'shadow' | 'arcane' | 'holy' | 'mythic';
+  description: string;
+  obtainedFrom: string;
+  obtainedAt: number;
+  locked?: boolean;
+}
+
+export interface PvpMatchRecord {
+  id: string;
+  opponentName: string;
+  opponentFlag: string;
+  opponentRating: number;
+  subject: 'english' | 'math' | 'mixed';
+  won: boolean;
+  myScore: number;
+  oppScore: number;
+  ratingDelta: number;
+  droppedGearName?: string;
+  timestamp: number;
+}
+
+export interface PvpProfile {
+  rating: number;
+  wins: number;
+  losses: number;
+  streak: number;
+  bestStreak: number;
+  history: PvpMatchRecord[];
+}
+
 export interface EquipmentItem {
   id: string;
   name: string;
@@ -246,9 +304,10 @@ export interface PropItemDef {
 }
 
 export interface SeasonReward {
-  kind: 'stars' | 'treats' | 'prop' | 'skin' | 'gear';
+  kind: 'stars' | 'treats' | 'prop' | 'skin' | 'gear' | 'loot_gear';
   amount?: number;
   itemId?: string;
+  rarity?: LootRarity;
   label: string;
   emoji: string;
 }
@@ -267,6 +326,7 @@ export interface DailyQuestProgress {
   cluesAllFound: number;
   examsDone: number;
   bossHits: number;
+  pvpWins?: number;
 }
 
 export interface LearnerProfile {
@@ -287,11 +347,14 @@ export interface LearnerProfile {
   fugitives: FugitiveEntry[];
   unlockedGearIds: string[];
   equippedGear: Partial<Record<EquipmentItem['slot'], string>>;
+  gearBag: LootGearInstance[];
+  equippedLoot: Partial<Record<LootGearSlot, string>>;
   unlockedSkinIds: SkinId[];
   equippedSkinId: SkinId;
-  skinShards: number; // 开盲盒获得的万能皮肤碎片
+  skinShards: number; // 开盲盒获得的万能套装碎片
   inventory: Partial<Record<PropItemId, number>>;
   seasonPoints: number;
+  dailyGrindSp: number; // 今日自由刷题已获赛季点数（每日上限 200 SP，防速通）
   seasonEliteUnlocked: boolean;
   claimedFreeTiers: number[];
   claimedEliteTiers: number[];
@@ -300,6 +363,7 @@ export interface LearnerProfile {
   defeatedBossIds: string[];
   collectedCardIds: string[];
   claimedAchievementIds: string[];
+  pvp: PvpProfile;
   soundEnabled: boolean;
   geminiApiKey: string;
   customCases: DetectiveCase[];
