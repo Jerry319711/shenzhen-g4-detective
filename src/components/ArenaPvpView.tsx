@@ -61,7 +61,9 @@ type MatchLengthMode = 'standard12' | 'marathon16';
 type RankViewScope = 'nearby' | 'top50' | 'paged';
 
 const PAGE_SIZE = 50;
-const ROUND_TIME_SEC = 35; // 深度思考充裕时间（配合 12~16 道中高难题，每局稳稳 5~10 分钟！）
+const ROUND_TIME_SEC = 60; // 充裕 60 秒深度思考与打草稿时间，鼓励孩子沉心审题、绝不急躁！
+const WRONG_BASE_DMG = 120; // 答错基础扣血（连错 4~5 题血条清空直接判负！）
+const CALM_HEAL_AMOUNT = 45; // 耐心连对 3 题触发圣光治愈回血！
 
 function formatElapsed(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -86,19 +88,24 @@ export const ArenaPvpView: React.FC<Props> = ({
   const [matching, setMatching] = useState(false);
   const [rival, setRival] = useState<VirtualPaladin | null>(null);
   const [matchCases, setMatchCases] = useState<DetectiveCase[]>([]);
-  const [maxHp, setMaxHp] = useState(1200);
+  const [maxHp, setMaxHp] = useState(500);
   const [roundIdx, setRoundIdx] = useState(0);
   const [timeLeft, setTimeLeft] = useState(ROUND_TIME_SEC);
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [myHp, setMyHp] = useState(1200);
-  const [oppHp, setOppHp] = useState(1200);
+  const [myHp, setMyHp] = useState(500);
+  const [oppHp, setOppHp] = useState(500);
   const [myScore, setMyScore] = useState(0);
   const [oppScore, setOppScore] = useState(0);
+  const [calmStreak, setCalmStreak] = useState(0);
+  const [rushedWrong, setRushedWrong] = useState(false);
+  const [lastRoundDmgTaken, setLastRoundDmgTaken] = useState(0);
+  const [lastRoundHeal, setLastRoundHeal] = useState(0);
   const [myPicked, setMyPicked] = useState<number | null>(null);
   const [myCorrect, setMyCorrect] = useState<boolean | null>(null);
   const [oppState, setOppState] = useState<'thinking' | 'correct' | 'wrong'>('thinking');
   const [roundDone, setRoundDone] = useState(false);
   const [dmgText, setDmgText] = useState('');
+  const [myShake, setMyShake] = useState(false);
   const [oppShake, setOppShake] = useState(false);
   const [missedList, setMissedList] = useState<DetectiveCase[]>([]);
   const [scratchOpen, setScratchOpen] = useState(false);
@@ -106,6 +113,7 @@ export const ArenaPvpView: React.FC<Props> = ({
   // 结算状态
   const [settlement, setSettlement] = useState<{
     record: PvpMatchRecord;
+    endReason: 'player_ko' | 'opp_ko' | 'rounds_done';
     earnedStars: number;
     earnedXp: number;
     durationSec: number;
@@ -210,7 +218,7 @@ export const ArenaPvpView: React.FC<Props> = ({
     clearAllTimers();
     sound.playStepSuccess();
     const totalRounds = matchLength === 'marathon16' ? 16 : 12;
-    const hp = totalRounds * 100;
+    const hp = matchLength === 'marathon16' ? 600 : 500;
     const picked = pickHardPkCases(subjectMode, totalRounds);
 
     setRival(target);
@@ -223,11 +231,17 @@ export const ArenaPvpView: React.FC<Props> = ({
     setOppHp(hp);
     setMyScore(0);
     setOppScore(0);
+    setCalmStreak(0);
+    setRushedWrong(false);
+    setLastRoundDmgTaken(0);
+    setLastRoundHeal(0);
     setMyPicked(null);
     setMyCorrect(null);
     setOppState('thinking');
     setRoundDone(false);
     setDmgText('');
+    setMyShake(false);
+    setOppShake(false);
     setMissedList([]);
     setScratchOpen(false);
     setSettlement(null);
@@ -310,6 +324,7 @@ export const ArenaPvpView: React.FC<Props> = ({
     const curCase = matchCases[roundIdx];
     const step = curCase.steps[curCase.steps.length - 1];
     const playerOk = choiceIdx === step.correctIndex;
+    const spentSec = ROUND_TIME_SEC - timeLeft;
 
     let finalOppOk = oppState === 'correct';
     if (oppState === 'thinking') {
@@ -321,44 +336,96 @@ export const ArenaPvpView: React.FC<Props> = ({
     setMyCorrect(playerOk);
     setRoundDone(true);
 
-    const powerBonus = myPower >= rival.power ? Math.min(25, Math.round((myPower - rival.power) / 45)) : 0;
+    const powerBonus = myPower >= rival.power ? Math.min(20, Math.round((myPower - rival.power) / 50)) : 0;
 
     if (playerOk) {
       sound.playStepSuccess();
-      const speedBonus = timeLeft >= 20 ? 25 : timeLeft >= 12 ? 10 : 0;
-      const dmg = (finalOppOk ? 75 : 120) + speedBonus + powerBonus;
+      const nextStreak = calmStreak + 1;
+      setCalmStreak(nextStreak);
+      setRushedWrong(false);
+      setLastRoundDmgTaken(0);
+
+      // 不比手速、只奖励稳健耐心连对！答对 0 掉血，连对 3 题触发圣光治愈回血！
+      const calmBonus = nextStreak >= 2 ? 20 : 0;
+      const dmg = (finalOppOk ? 70 : 95) + calmBonus + powerBonus;
       setMyScore((s) => s + 1);
       setOppHp((h) => Math.max(0, h - dmg));
       setOppShake(true);
-      setDmgText(speedBonus > 0 ? `⚡ 压轴先手暴击 -${dmg} HP!` : `⚔️ 圣光斩击 -${dmg} HP!`);
+
+      let healAmt = 0;
+      if (nextStreak % 3 === 0) {
+        healAmt = CALM_HEAL_AMOUNT;
+        setMyHp((h) => Math.min(maxHp, h + healAmt));
+      }
+      setLastRoundHeal(healAmt);
+
+      setDmgText(
+        healAmt > 0
+          ? `💚 耐心3连对！重创 -${dmg} HP · 圣光回血 +${healAmt}！`
+          : calmBonus > 0
+          ? `🧘 沉着稳健连击 -${dmg} HP！`
+          : `⚔️ 精准破题 -${dmg} HP！`
+      );
       window.setTimeout(() => {
         setOppShake(false);
         setDmgText('');
-      }, 900);
+      }, 1100);
     } else {
       sound.playGentleOops();
+      setCalmStreak(0);
+      setLastRoundHeal(0);
+      setRushedWrong(choiceIdx !== -1 && spentSec <= 3);
       setMissedList((prev) => [...prev, curCase]);
+
+      // 答错/超时必掉血（120 HP，若对手同时答对再加 20 HP 反击），血条清零即输掉本场比赛！
+      const taken = WRONG_BASE_DMG + (finalOppOk ? 20 : 0);
+      setLastRoundDmgTaken(taken);
+      setMyHp((h) => Math.max(0, h - taken));
+      setMyShake(true);
+      setDmgText(
+        choiceIdx === -1
+          ? `⏰ 超时受伤 -${taken} HP！`
+          : `💔 答错掉血 -${taken} HP！慢下来再看仔细~`
+      );
+      window.setTimeout(() => {
+        setMyShake(false);
+        setDmgText('');
+      }, 1100);
     }
 
     if (finalOppOk) {
       setOppScore((s) => s + 1);
-      const taken = playerOk ? 35 : 95;
-      setMyHp((h) => Math.max(40, h - taken));
     }
   };
 
   const handleNextRound = () => {
     if (!rival) return;
-    if (roundIdx < matchCases.length - 1) {
+    const playerKo = myHp <= 0;
+    const oppKo = oppHp <= 0;
+    const hasMoreRounds = roundIdx < matchCases.length - 1;
+
+    if (!playerKo && !oppKo && hasMoreRounds) {
       setRoundIdx((i) => i + 1);
       setMyPicked(null);
       setMyCorrect(null);
+      setRushedWrong(false);
+      setLastRoundDmgTaken(0);
+      setLastRoundHeal(0);
       setRoundDone(false);
       return;
     }
 
     clearAllTimers();
-    const won = myScore > oppScore || (myScore === oppScore && myHp >= oppHp);
+    const endReason: 'player_ko' | 'opp_ko' | 'rounds_done' = playerKo
+      ? 'player_ko'
+      : oppKo
+      ? 'opp_ko'
+      : 'rounds_done';
+    const won = playerKo
+      ? false
+      : oppKo
+      ? true
+      : myScore > oppScore || (myScore === oppScore && myHp >= oppHp);
     const isMarathon = matchCases.length >= 16;
     const ratingDelta = won
       ? Math.max(22, Math.min(44, (isMarathon ? 32 : 26) + Math.round((rival.rating - pvp.rating) / 45)))
@@ -401,6 +468,7 @@ export const ArenaPvpView: React.FC<Props> = ({
 
     setSettlement({
       record,
+      endReason,
       earnedStars,
       earnedXp,
       durationSec: elapsedSec,
@@ -415,7 +483,7 @@ export const ArenaPvpView: React.FC<Props> = ({
 
   // ================= 现场 PK 结算面板 =================
   if (rival && settlement) {
-    const { record, earnedStars, earnedXp, durationSec, droppedGear, equippedDrop } = settlement;
+    const { record, endReason, earnedStars, earnedXp, durationSec, droppedGear, equippedDrop } = settlement;
     const rarityMeta = droppedGear ? LOOT_RARITY_META[droppedGear.rarity] : null;
     const nextTotal = pvp.wins + pvp.losses;
     const nextWinRate = nextTotal > 0 ? Math.round((pvp.wins / nextTotal) * 100) : 0;
@@ -426,8 +494,34 @@ export const ArenaPvpView: React.FC<Props> = ({
         <div className="card card-warm" style={{ textAlign: 'center', padding: '26px 20px' }}>
           <div style={{ marginBottom: 10 }}>
             <span className="stamp-closed">
-              {record.won ? '🏆 硬核排位斩杀胜利！' : '🛡️ 虽败犹荣 · 越战越勇！'}
+              {endReason === 'opp_ko'
+                ? '🏆 提前清空对手血条 · 沉着斩杀 KO！'
+                : endReason === 'player_ko'
+                ? '💔 生命值归零遗憾落败 · 慢下来就能赢！'
+                : record.won
+                ? '🏆 硬核排位稳健胜利！'
+                : '🛡️ 虽败犹荣 · 越战越勇！'}
             </span>
+          </div>
+
+          <div
+            style={{
+              maxWidth: 540,
+              margin: '0 auto 10px',
+              padding: '8px 14px',
+              borderRadius: 12,
+              background: record.won ? 'rgba(6, 78, 59, 0.35)' : 'rgba(124, 45, 18, 0.32)',
+              border: `1px solid ${record.won ? '#34D399' : '#FB923C'}`,
+              fontSize: 13,
+              fontWeight: 700,
+              color: record.won ? '#A7F3D0' : '#FED7AA',
+            }}
+          >
+            {record.won
+              ? '🧘 太棒了！你沉住气仔细审题，不急不躁，稳稳拿下了这场硬核 PK！'
+              : endReason === 'player_ko'
+              ? '💙 别灰心！这次因为答错掉光了血量，说明有些题点得有点急哦~ 先看看下面整理的错题思路，下局每题多花 10 秒读清关键词，一定能满血反杀！'
+              : '💙 已经非常棒了！把下面这几道难题看懂记住，下次沉着应战稳稳赢回来！'}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 24, margin: '12px 0', flexWrap: 'wrap' }}>
@@ -629,11 +723,14 @@ export const ArenaPvpView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* 双圣骑士实时对决舞台 */}
-        <div className="combat-arena" style={{ borderColor: '#F59E0B' }}>
+        {/* 双圣骑士实时对决舞台（真实扣血，血空判负！） */}
+        <div className="combat-arena" style={{ borderColor: myHp <= maxHp * 0.35 ? '#EF4444' : '#F59E0B' }}>
           {dmgText && <div className="dmg-popup">{dmgText}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              className={myShake ? 'monster-hit' : undefined}
+              style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+            >
               <DetectiveAvatar
                 mood={myCorrect === true ? 'celebrating' : myCorrect === false ? 'encouraging' : 'happy'}
                 skinId={profile.equippedSkinId}
@@ -645,11 +742,22 @@ export const ArenaPvpView: React.FC<Props> = ({
                 <div style={{ fontWeight: 900, fontSize: 14.5, color: '#FDE68A' }}>
                   {profile.nickname}（战力 {myPower}）
                 </div>
-                <div className="hp-bar-shell" style={{ height: 13, marginTop: 4 }}>
-                  <div className="hp-bar-fill" style={{ width: `${Math.round((myHp / maxHp) * 100)}%`, background: 'linear-gradient(90deg, #059669, #34D399)' }} />
+                <div className="hp-bar-shell" style={{ height: 14, marginTop: 4 }}>
+                  <div
+                    className="hp-bar-fill"
+                    style={{
+                      width: `${Math.round((myHp / maxHp) * 100)}%`,
+                      background:
+                        myHp <= maxHp * 0.3
+                          ? 'linear-gradient(90deg, #DC2626, #F87171)'
+                          : myHp <= maxHp * 0.6
+                          ? 'linear-gradient(90deg, #D97706, #FACC15)'
+                          : 'linear-gradient(90deg, #059669, #34D399)',
+                    }}
+                  />
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 800, color: '#6EE7B7', marginTop: 3 }}>
-                  已得 {myScore} 分 · HP {myHp}/{maxHp}
+                <div style={{ fontSize: 12, fontWeight: 800, color: myHp <= maxHp * 0.3 ? '#FCA5A5' : '#6EE7B7', marginTop: 3 }}>
+                  ❤️ HP {myHp}/{maxHp} · 已对 {myScore} 题{calmStreak >= 1 ? ` · 🧘连对${calmStreak}` : ''}
                 </div>
               </div>
             </div>
@@ -670,19 +778,47 @@ export const ArenaPvpView: React.FC<Props> = ({
                 <div style={{ fontWeight: 900, fontSize: 14.5, color: '#FCA5A5' }}>
                   {rival.flag} {rival.name}（战力 {rival.power}）
                 </div>
-                <div className="hp-bar-shell" style={{ height: 13, marginTop: 4 }}>
+                <div className="hp-bar-shell" style={{ height: 14, marginTop: 4 }}>
                   <div className="hp-bar-fill" style={{ width: `${Math.round((oppHp / maxHp) * 100)}%` }} />
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 800, color: '#FDBA74', marginTop: 3 }}>
+                  ❤️ HP {oppHp}/{maxHp} ·{' '}
                   {oppState === 'thinking'
-                    ? '🤔 对手正在认真演算…'
+                    ? '🤔 对手正在演算…'
                     : oppState === 'correct'
-                    ? `⚡ 对手已出招（得分 ${oppScore}）`
-                    : `💨 对手答错啦！（得分 ${oppScore}）`}
+                    ? `⚡ 对手答对（${oppScore}分）`
+                    : `💨 对手答错（${oppScore}分）`}
                 </div>
               </div>
             </div>
           </div>
+        </div>
+
+        {/* 鼓励耐心审题、切忌急躁横幅 */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 8,
+            padding: '8px 14px',
+            borderRadius: 12,
+            background: 'rgba(14, 116, 144, 0.22)',
+            border: '1px solid rgba(56, 189, 248, 0.45)',
+            fontSize: 12.5,
+            fontWeight: 800,
+            color: '#BAE6FD',
+          }}
+        >
+          <span>
+            🧘 圣骑士稳健心法：<strong>答错掉血（血空即输）</strong>，答对 0 掉血！不比手速，60 秒充裕审题，连对 3 题触发 <strong>💚 圣光回血 +{CALM_HEAL_AMOUNT} HP</strong>！
+          </span>
+          {!roundDone && ROUND_TIME_SEC - timeLeft < 3 && (
+            <span className="pill pill-amber" style={{ fontSize: 11.5 }}>
+              👀 先默读完题目再选，别着急哦~
+            </span>
+          )}
         </div>
 
         {/* 题目作答区（仅中高难题！） */}
@@ -750,8 +886,8 @@ export const ArenaPvpView: React.FC<Props> = ({
             <div
               className="fade-in"
               style={{
-                background: myCorrect ? 'rgba(6,78,59,0.45)' : 'rgba(124,45,18,0.38)',
-                border: `1.5px solid ${myCorrect ? '#34D399' : '#FB923C'}`,
+                background: myHp <= 0 ? 'rgba(153, 27, 27, 0.45)' : myCorrect ? 'rgba(6,78,59,0.45)' : 'rgba(124,45,18,0.42)',
+                border: `1.5px solid ${myHp <= 0 ? '#EF4444' : myCorrect ? '#34D399' : '#FB923C'}`,
                 borderRadius: 14,
                 padding: '12px 14px',
                 display: 'flex',
@@ -762,17 +898,36 @@ export const ArenaPvpView: React.FC<Props> = ({
               }}
             >
               <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 900, fontSize: 15, color: myCorrect ? '#6EE7B7' : '#FDBA74' }}>
+                <div style={{ fontWeight: 900, fontSize: 15, color: myHp <= 0 ? '#FCA5A5' : myCorrect ? '#6EE7B7' : '#FDBA74' }}>
                   {myCorrect
-                    ? '⚔️ 漂亮！成功攻破高难题，重创对手！'
-                    : `🛡️ 圣盾格挡！正确答案是【${step.options[step.correctIndex]}】`}
+                    ? lastRoundHeal > 0
+                      ? `💚 太沉着了！连续耐心做对 3 题，重创对手并圣光回血 +${lastRoundHeal} HP！`
+                      : '🧘 沉着稳健！答对 0 掉血，成功重创对手！'
+                    : myHp <= 0
+                    ? `💔 答错扣血 -${lastRoundDmgTaken} HP，生命值已归零！正确答案是【${step.options[step.correctIndex]}】`
+                    : `💔 答错掉血 -${lastRoundDmgTaken} HP（剩余 ${myHp} HP）！正确答案是【${step.options[step.correctIndex]}】`}
                 </div>
+                {!myCorrect && (
+                  <div style={{ fontSize: 12.5, color: '#FEF08A', fontWeight: 700, marginTop: 4 }}>
+                    {myHp <= 0
+                      ? '💙 别气馁！慢下来把下面这条核心思路看懂，下一局沉住气一定赢回来！'
+                      : rushedWrong
+                      ? '⏱️ 刚才 3 秒内点太急啦！我们不比手速、只比稳准，下一题先默读一遍再选，连对 3 题就能把血回回来！'
+                      : '🧘 稳住别急躁！深呼吸看清题目关键词，只要接下来耐心连对 3 题就能触发圣光回血 +45 HP！'}
+                  </div>
+                )}
                 <div style={{ fontSize: 13, color: '#F5EFE4', marginTop: 4 }}>
                   📜 核心思路：{curCase.goldenRule}
                 </div>
               </div>
               <button className="btn-primary" onClick={handleNextRound}>
-                {roundIdx < totalRounds - 1 ? `下一题 (${roundIdx + 2}/${totalRounds}) →` : '查看 PK 胜负与爆装！'}
+                {myHp <= 0
+                  ? '💔 血量耗尽 · 查看复盘与鼓励 →'
+                  : oppHp <= 0
+                  ? '🏆 对手血空 KO！领取胜利与爆装 →'
+                  : roundIdx < totalRounds - 1
+                  ? `稳住打下一题 (${roundIdx + 2}/${totalRounds}) →`
+                  : '查看 PK 胜负与爆装！'}
               </button>
             </div>
           )}
@@ -868,7 +1023,7 @@ export const ArenaPvpView: React.FC<Props> = ({
             }}
           >
             <div style={{ fontSize: 13, fontWeight: 800, color: '#FCA5A5', marginBottom: 6 }}>
-              🔥 零水题！只抽深圳四年级「精英进阶 & 暗金压轴」高难题 · 内置电子草稿纸 · 每题 35 秒深度思考！
+              ❤️ 真实血条对决：答错必掉血、血空即判负！答对 0 掉血 · 每题充裕 60 秒审题 · 连对 3 题圣光回血 +{CALM_HEAL_AMOUNT} HP！
             </div>
             <h3 style={{ margin: '0 0 14px', fontSize: 22, fontWeight: 900, color: '#FDE68A' }}>
               配置你的硬核 PK 排位赛
@@ -887,7 +1042,7 @@ export const ArenaPvpView: React.FC<Props> = ({
                 }}
                 onClick={() => setMatchLength('standard12')}
               >
-                ⚔️ 12 题标准排位（约 5~7 分钟 · 1200 HP）
+                ⚔️ 12 题标准排位（❤️ 500 HP · 约 5~7 分钟）
               </button>
               <button
                 type="button"
@@ -900,7 +1055,7 @@ export const ArenaPvpView: React.FC<Props> = ({
                 }}
                 onClick={() => setMatchLength('marathon16')}
               >
-                👑 16 题巅峰大师赛（约 8~10 分钟 · 紫装高产 / 珍稀掉橙）
+                👑 16 题巅峰大师赛（❤️ 600 HP · 紫装高产 / 珍稀掉橙）
               </button>
             </div>
 

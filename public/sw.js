@@ -1,4 +1,4 @@
-const CACHE_NAME = 'detective-g4-v14';
+const CACHE_NAME = 'detective-g4-v15';
 const STATIC_ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
