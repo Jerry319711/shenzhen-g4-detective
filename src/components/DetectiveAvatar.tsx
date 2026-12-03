@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { EquipmentItem, LootGearInstance, LootGearSlot, SkinId } from '../types';
+import { PaladinPaperdollModel } from './PaladinPaperdollModel';
 
 export type AvatarMood = 'happy' | 'thinking' | 'encouraging' | 'celebrating' | 'curious';
 
@@ -10,6 +11,8 @@ interface Props {
   skinId?: SkinId;
   size?: number;
   animated?: boolean;
+  /** 'auto': 有8部位装备且非迷你头像时默认展示实时穿戴建模；'model': 强制8部位全身建模；'portrait': 强制暗黑4写实原画 */
+  renderMode?: 'auto' | 'model' | 'portrait';
 }
 
 const SKIN_BORDER_COLORS: Record<SkinId, { border: string; glow: string }> = {
@@ -29,12 +32,18 @@ export const DetectiveAvatar: React.FC<Props> = ({
   skinId = 'skin_classic',
   size = 116,
   animated = true,
+  renderMode = 'auto',
 }) => {
   const rawId = useId();
   const uid = rawId.replace(/:/g, '');
   const [imgFailed, setImgFailed] = useState(false);
 
   const wornItems = Object.values(equippedLoot).filter(Boolean) as LootGearInstance[];
+
+  // 当需要展示 8 部位单件穿戴差异时，直接渲染分层暗黑全身建模（穿哪件显哪件，脱哪件少哪件！）
+  const useLayeredModel =
+    renderMode === 'model' || (renderMode === 'auto' && size >= 76 && wornItems.length > 0);
+
   const orangeCount = wornItems.filter((g) => g.rarity === 'orange').length;
   const mythicCount = wornItems.filter((g) => g.rarity === 'mythic').length;
   const hasOrangeGear = orangeCount > 0;
@@ -53,6 +62,18 @@ export const DetectiveAvatar: React.FC<Props> = ({
   useEffect(() => {
     setImgFailed(false);
   }, [imgSrc]);
+
+  if (useLayeredModel) {
+    return (
+      <PaladinPaperdollModel
+        equippedLoot={equippedLoot}
+        skinId={skinId}
+        size={size}
+        mood={mood}
+        animated={animated}
+      />
+    );
+  }
 
   // 元素装备微光色边反馈
   const dominantStyle = wornItems.find((g) => g.rarity !== 'blue')?.visualStyle;

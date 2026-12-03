@@ -1,4 +1,4 @@
-import { GearStat, LearnerProfile, LootGearInstance, LootGearSlot, LootPityState, LootRarity } from '../types';
+import { GearSetId, GearStat, LearnerProfile, LootGearInstance, LootGearSlot, LootPityState, LootRarity } from '../types';
 import { getBondLevel, getLevelFromXp } from './rpgData';
 
 export const CASE_DROP_PITY_MAX = 5;   // 刷单题最多连续 5 题不掉装，第 5 题必给 1 件蓝装
@@ -91,6 +91,7 @@ export const LOOT_RARITY_META: Record<
 
 export interface LootTemplate {
   id: string;
+  setId?: GearSetId;
   name: string;
   slot: LootGearSlot;
   minRarity: LootRarity;
@@ -100,6 +101,116 @@ export interface LootTemplate {
   visualStyle: NonNullable<LootGearInstance['visualStyle']>;
   description: string;
 }
+
+export interface GearSetBonusTier {
+  pieces: 2 | 4 | 6 | 8;
+  bonusPower: number;
+  label: string;
+}
+
+export interface GearSetDef {
+  id: GearSetId;
+  name: string;
+  shortName: string;
+  emoji: string;
+  rarity: LootRarity;
+  color: string;
+  border: string;
+  bg: string;
+  tagline: string;
+  bonuses: GearSetBonusTier[];
+}
+
+// 5 大暗黑4 全新完整 8 部位套装（穿戴 2/4/6/8 件逐层激活套装共鸣与巨额战力！）
+export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
+  set_thunder: {
+    id: 'set_thunder',
+    name: '雷霆风暴·圣殿狂雷套',
+    shortName: '雷霆风暴套',
+    emoji: '⚡',
+    rarity: 'purple',
+    color: '#38BDF8',
+    border: '#0EA5E9',
+    bg: 'rgba(14, 165, 233, 0.22)',
+    tagline: '雷神电弧环绕！主打解题疾速与闪电破甲！',
+    bonuses: [
+      { pieces: 2, bonusPower: 80, label: '审题疾速 · 战力 +80' },
+      { pieces: 4, bonusPower: 180, label: '电弧破甲 · 战力 +180' },
+      { pieces: 6, bonusPower: 320, label: '雷霆连击 · 战力 +320' },
+      { pieces: 8, bonusPower: 520, label: '⚡ 苍穹雷神降临 · 战力 +520' },
+    ],
+  },
+  set_emerald: {
+    id: 'set_emerald',
+    name: '翡翠古树·自然守护套',
+    shortName: '翡翠古树套',
+    emoji: '🌿',
+    rarity: 'purple',
+    color: '#34D399',
+    border: '#10B981',
+    bg: 'rgba(16, 185, 129, 0.22)',
+    tagline: '世界树生命符文加持！防粗心稳健满血通关！',
+    bonuses: [
+      { pieces: 2, bonusPower: 85, label: '古树稳心 · 战力 +85' },
+      { pieces: 4, bonusPower: 190, label: '荆棘护盾 · 战力 +190' },
+      { pieces: 6, bonusPower: 340, label: '自然洞见 · 战力 +340' },
+      { pieces: 8, bonusPower: 550, label: '🌿 世界树庇佑 · 战力 +550' },
+    ],
+  },
+  set_blood: {
+    id: 'set_blood',
+    name: '鲜血伯爵·猩红誓约套',
+    shortName: '鲜血誓约套',
+    emoji: '🩸',
+    rarity: 'orange',
+    color: '#FB7185',
+    border: '#E11D48',
+    bg: 'rgba(225, 29, 72, 0.24)',
+    tagline: '暗黑4 经典鲜血骑士暗金套！猩红巨镰 + 蝠翼披风 + 橙装粒子眩光！',
+    bonuses: [
+      { pieces: 2, bonusPower: 140, label: '猩红誓约 · 战力 +140' },
+      { pieces: 4, bonusPower: 320, label: '嗜血暴击 · 战力 +320' },
+      { pieces: 6, bonusPower: 560, label: '血月威压 · 战力 +560' },
+      { pieces: 8, bonusPower: 900, label: '🩸 鲜血伯爵永夜统治 · 战力 +900' },
+    ],
+  },
+  set_inferno: {
+    id: 'set_inferno',
+    name: '炎魔屠龙·地狱业火套',
+    shortName: '炎魔屠龙套',
+    emoji: '🐉',
+    rarity: 'orange',
+    color: '#FB923C',
+    border: '#EA580C',
+    bg: 'rgba(234, 88, 12, 0.26)',
+    tagline: '熔岩龙角 + 灰烬业火巨斧 + 龙颅巨盾！讨伐 BOSS 气场炸裂！',
+    bonuses: [
+      { pieces: 2, bonusPower: 150, label: '熔岩护鳞 · 战力 +150' },
+      { pieces: 4, bonusPower: 340, label: '业火焚魔 · 战力 +340' },
+      { pieces: 6, bonusPower: 600, label: '巨龙咆哮 · 战力 +600' },
+      { pieces: 8, bonusPower: 960, label: '🔥 地狱炎魔烈焰焚天 · 战力 +960' },
+    ],
+  },
+  set_void: {
+    id: 'set_void',
+    name: '虚空星神·太古宙斯套',
+    shortName: '虚空星神套',
+    emoji: '🌌',
+    rarity: 'mythic',
+    color: '#22D3EE',
+    border: '#06B6D4',
+    bg: 'rgba(6, 182, 212, 0.26)',
+    tagline: '庇护所至高太古神装！悬浮星环神冕 + 创世分节光剑 + 苍穹星盘盾！',
+    bonuses: [
+      { pieces: 2, bonusPower: 220, label: '星穹真视 · 战力 +220' },
+      { pieces: 4, bonusPower: 500, label: '维度裂隙 · 战力 +500' },
+      { pieces: 6, bonusPower: 880, label: '黑洞引力 · 战力 +880' },
+      { pieces: 8, bonusPower: 1450, label: '🌌 太古星神万界独尊 · 战力 +1450' },
+    ],
+  },
+};
+
+export const GEAR_SET_LIST: GearSetDef[] = Object.values(GEAR_SETS);
 
 const AFFIX_POOL_BY_SLOT: Record<LootGearSlot, string[]> = {
   hat: ['审题真视', '语法洞察', '专注精神', '暴击几率'],
@@ -569,6 +680,506 @@ export const LOOT_TEMPLATES: LootTemplate[] = [
     visualStyle: 'mythic',
     description: '织入星河光辉的太古神级披风，无上尊荣！',
   },
+
+  // =========================================================================
+  // 套装 1：⚡ 雷霆风暴·圣殿狂雷套（史诗紫 · 完整 8 部位）
+  // =========================================================================
+  {
+    id: 'tpl_hat_thunder',
+    setId: 'set_thunder',
+    name: '雷神风暴翼盔',
+    slot: 'hat',
+    minRarity: 'purple',
+    emoji: '⚡',
+    accentColor: '#38BDF8',
+    secondaryColor: '#FACC15',
+    visualStyle: 'thunder',
+    description: '【雷霆风暴套】银金闪电双翼战盔，让审题反应快如惊雷！',
+  },
+  {
+    id: 'tpl_armor_thunder',
+    setId: 'set_thunder',
+    name: '苍穹雷霆电弧胸甲',
+    slot: 'armor',
+    minRarity: 'purple',
+    emoji: '⚡',
+    accentColor: '#0284C7',
+    secondaryColor: '#FDE047',
+    visualStyle: 'thunder',
+    description: '【雷霆风暴套】胸口跃动高压电弧核心，免疫粗心干扰！',
+  },
+  {
+    id: 'tpl_pants_thunder',
+    setId: 'set_thunder',
+    name: '疾雷风暴重腿甲',
+    slot: 'pants',
+    minRarity: 'purple',
+    emoji: '⚡',
+    accentColor: '#0369A1',
+    secondaryColor: '#FACC15',
+    visualStyle: 'thunder',
+    description: '【雷霆风暴套】刻满金雷纹章的疾行重护腿。',
+  },
+  {
+    id: 'tpl_gloves_thunder',
+    setId: 'set_thunder',
+    name: '裂空雷霆电爪护手',
+    slot: 'gloves',
+    minRarity: 'purple',
+    emoji: '⚡',
+    accentColor: '#38BDF8',
+    secondaryColor: '#FEF08A',
+    visualStyle: 'thunder',
+    description: '【雷霆风暴套】指节电光噼啪作响，出招势如破竹！',
+  },
+  {
+    id: 'tpl_boots_thunder',
+    setId: 'set_thunder',
+    name: '瞬步惊雷疾风战靴',
+    slot: 'boots',
+    minRarity: 'purple',
+    emoji: '⚡',
+    accentColor: '#0284C7',
+    secondaryColor: '#FACC15',
+    visualStyle: 'thunder',
+    description: '【雷霆风暴套】带闪电双翼的迅捷战靴，PK 场抢占先手！',
+  },
+  {
+    id: 'tpl_tool_thunder',
+    setId: 'set_thunder',
+    name: '雷神之怒·风暴裂天斧',
+    slot: 'tool',
+    minRarity: 'purple',
+    emoji: '🪓',
+    accentColor: '#38BDF8',
+    secondaryColor: '#FACC15',
+    visualStyle: 'thunder',
+    description: '【雷霆风暴套】双刃雷霆战斧，一斧劈开复杂逻辑陷阱！',
+  },
+  {
+    id: 'tpl_shield_thunder',
+    setId: 'set_thunder',
+    name: '穹顶雷光电磁巨盾',
+    slot: 'badge',
+    minRarity: 'purple',
+    emoji: '⚡',
+    accentColor: '#0284C7',
+    secondaryColor: '#FDE047',
+    visualStyle: 'thunder',
+    description: '【雷霆风暴套】高压雷网覆盖盾面，反弹一切语法陷阱！',
+  },
+  {
+    id: 'tpl_cape_thunder',
+    setId: 'set_thunder',
+    name: '苍穹雷云风暴战袍',
+    slot: 'cape',
+    minRarity: 'purple',
+    emoji: '⚡',
+    accentColor: '#1E3A8A',
+    secondaryColor: '#38BDF8',
+    visualStyle: 'thunder',
+    description: '【雷霆风暴套】雷云锯齿披风，背后萦绕苍穹雷霆！',
+  },
+
+  // =========================================================================
+  // 套装 2：🌿 翡翠古树·自然守护套（史诗紫 · 完整 8 部位）
+  // =========================================================================
+  {
+    id: 'tpl_hat_emerald',
+    setId: 'set_emerald',
+    name: '翡翠鹿角古树王冠',
+    slot: 'hat',
+    minRarity: 'purple',
+    emoji: '🌿',
+    accentColor: '#10B981',
+    secondaryColor: '#FACC15',
+    visualStyle: 'emerald',
+    description: '【翡翠古树套】古树黄金鹿角神冠，凝聚自然平静洞察力！',
+  },
+  {
+    id: 'tpl_armor_emerald',
+    setId: 'set_emerald',
+    name: '荆棘圣树翡翠胸甲',
+    slot: 'armor',
+    minRarity: 'purple',
+    emoji: '🌿',
+    accentColor: '#059669',
+    secondaryColor: '#FDE047',
+    visualStyle: 'emerald',
+    description: '【翡翠古树套】翡翠叶脉浮雕重甲，心静如林零粗心！',
+  },
+  {
+    id: 'tpl_pants_emerald',
+    setId: 'set_emerald',
+    name: '古林藤甲重护腿',
+    slot: 'pants',
+    minRarity: 'purple',
+    emoji: '🌿',
+    accentColor: '#047857',
+    secondaryColor: '#6EE7B7',
+    visualStyle: 'emerald',
+    description: '【翡翠古树套】翠绿护叶腿铠，步履稳如磐石。',
+  },
+  {
+    id: 'tpl_gloves_emerald',
+    setId: 'set_emerald',
+    name: '翡翠荆棘圣护手',
+    slot: 'gloves',
+    minRarity: 'purple',
+    emoji: '🌿',
+    accentColor: '#10B981',
+    secondaryColor: '#FDE047',
+    visualStyle: 'emerald',
+    description: '【翡翠古树套】铭刻古林生命符文的精密护手。',
+  },
+  {
+    id: 'tpl_boots_emerald',
+    setId: 'set_emerald',
+    name: '疾风林行翡翠战靴',
+    slot: 'boots',
+    minRarity: 'purple',
+    emoji: '🌿',
+    accentColor: '#059669',
+    secondaryColor: '#A7F3D0',
+    visualStyle: 'emerald',
+    description: '【翡翠古树套】羽叶流光战靴，灵巧跨过所有题目陷阱。',
+  },
+  {
+    id: 'tpl_tool_emerald',
+    setId: 'set_emerald',
+    name: '世界树之枪·翡翠圣戟',
+    slot: 'tool',
+    minRarity: 'purple',
+    emoji: '🔱',
+    accentColor: '#10B981',
+    secondaryColor: '#FACC15',
+    visualStyle: 'emerald',
+    description: '【翡翠古树套】镶嵌世界树心宝石的长柄圣戟，穿透难题！',
+  },
+  {
+    id: 'tpl_shield_emerald',
+    setId: 'set_emerald',
+    name: '古树之心翡翠圆盾',
+    slot: 'badge',
+    minRarity: 'purple',
+    emoji: '🌿',
+    accentColor: '#047857',
+    secondaryColor: '#FACC15',
+    visualStyle: 'emerald',
+    description: '【翡翠古树套】年轮圣树纹章圆盾，守护每一次满分答卷！',
+  },
+  {
+    id: 'tpl_cape_emerald',
+    setId: 'set_emerald',
+    name: '翡翠森罗圣叶披风',
+    slot: 'cape',
+    minRarity: 'purple',
+    emoji: '🌿',
+    accentColor: '#065F46',
+    secondaryColor: '#34D399',
+    visualStyle: 'emerald',
+    description: '【翡翠古树套】双层翡翠金边圣叶披风，自带森林灵光！',
+  },
+
+  // =========================================================================
+  // 套装 3：🩸 鲜血伯爵·猩红誓约套（暗金橙 · 完整 8 部位 · 粒子眩光）
+  // =========================================================================
+  {
+    id: 'tpl_hat_blood',
+    setId: 'set_blood',
+    name: '猩红尖刺血王面甲',
+    slot: 'hat',
+    minRarity: 'orange',
+    emoji: '🩸',
+    accentColor: '#BE123C',
+    secondaryColor: '#FACC15',
+    visualStyle: 'blood',
+    description: '【鲜血誓约套】哥特黑金猩红尖角王冠，血钻额印威慑群魔！',
+  },
+  {
+    id: 'tpl_armor_blood',
+    setId: 'set_blood',
+    name: '鲜血誓约黑曜重甲',
+    slot: 'armor',
+    minRarity: 'orange',
+    emoji: '🩸',
+    accentColor: '#9F1239',
+    secondaryColor: '#FDE047',
+    visualStyle: 'blood',
+    description: '【鲜血誓约套】黑曜猩红肋甲，胸口跳动永夜血晶核心！',
+  },
+  {
+    id: 'tpl_pants_blood',
+    setId: 'set_blood',
+    name: '猩红统御暗血护腿',
+    slot: 'pants',
+    minRarity: 'orange',
+    emoji: '🩸',
+    accentColor: '#881337',
+    secondaryColor: '#FB7185',
+    visualStyle: 'blood',
+    description: '【鲜血誓约套】尖刺红金血甲护膝，霸气侧漏！',
+  },
+  {
+    id: 'tpl_gloves_blood',
+    setId: 'set_blood',
+    name: '嗜血利爪暗金护手',
+    slot: 'gloves',
+    minRarity: 'orange',
+    emoji: '🩸',
+    accentColor: '#BE123C',
+    secondaryColor: '#FACC15',
+    visualStyle: 'blood',
+    description: '【鲜血誓约套】猩红刃爪板甲护手，撕碎一切压轴难题！',
+  },
+  {
+    id: 'tpl_boots_blood',
+    setId: 'set_blood',
+    name: '血月踏焰尖刺战靴',
+    slot: 'boots',
+    minRarity: 'orange',
+    emoji: '🩸',
+    accentColor: '#9F1239',
+    secondaryColor: '#FDE047',
+    visualStyle: 'blood',
+    description: '【鲜血誓约套】猩红蝠翼骨刺战靴，步履生威！',
+  },
+  {
+    id: 'tpl_tool_blood',
+    setId: 'set_blood',
+    name: '鲜血收割者·猩红巨镰',
+    slot: 'tool',
+    minRarity: 'orange',
+    emoji: '⚔️',
+    accentColor: '#E11D48',
+    secondaryColor: '#FACC15',
+    visualStyle: 'blood',
+    description: '【鲜血誓约套】暗黑传说弯月巨镰！一挥斩尽错题梦魇！',
+  },
+  {
+    id: 'tpl_shield_blood',
+    setId: 'set_blood',
+    name: '猩红圣杯暗血壁垒',
+    slot: 'badge',
+    minRarity: 'orange',
+    emoji: '🩸',
+    accentColor: '#9F1239',
+    secondaryColor: '#FACC15',
+    visualStyle: 'blood',
+    description: '【鲜血誓约套】哥特尖刺暗血巨盾，中央镶嵌猩红圣杯浮雕！',
+  },
+  {
+    id: 'tpl_cape_blood',
+    setId: 'set_blood',
+    name: '血月蝙翼深红披风',
+    slot: 'cape',
+    minRarity: 'orange',
+    emoji: '🦇',
+    accentColor: '#881337',
+    secondaryColor: '#F59E0B',
+    visualStyle: 'blood',
+    description: '【鲜血誓约套】暗夜伯爵蝠翼锯齿斗篷，深红金边气势惊人！',
+  },
+
+  // =========================================================================
+  // 套装 4：🐉 炎魔屠龙·地狱业火套（暗金橙 · 完整 8 部位 · 粒子眩光）
+  // =========================================================================
+  {
+    id: 'tpl_hat_inferno',
+    setId: 'set_inferno',
+    name: '熔岩龙角恶魔战盔',
+    slot: 'hat',
+    minRarity: 'orange',
+    emoji: '🐉',
+    accentColor: '#EA580C',
+    secondaryColor: '#FEF08A',
+    visualStyle: 'inferno',
+    description: '【炎魔屠龙套】盘曲巨龙双角 + 炽热熔岩目缝，霸绝庇护所！',
+  },
+  {
+    id: 'tpl_armor_inferno',
+    setId: 'set_inferno',
+    name: '业火龙鳞熔核胸甲',
+    slot: 'armor',
+    minRarity: 'orange',
+    emoji: '🐉',
+    accentColor: '#C2410C',
+    secondaryColor: '#FACC15',
+    visualStyle: 'inferno',
+    description: '【炎魔屠龙套】黑曜龙鳞包裹熊熊熔岩核心，灼烧一切困难！',
+  },
+  {
+    id: 'tpl_pants_inferno',
+    setId: 'set_inferno',
+    name: '炼狱龙骨重腿甲',
+    slot: 'pants',
+    minRarity: 'orange',
+    emoji: '🐉',
+    accentColor: '#9A3412',
+    secondaryColor: '#FDBA74',
+    visualStyle: 'inferno',
+    description: '【炎魔屠龙套】烈焰龙牙护膝战裤，熔岩流光闪耀！',
+  },
+  {
+    id: 'tpl_gloves_inferno',
+    setId: 'set_inferno',
+    name: '炎魔碎石熔岩重拳',
+    slot: 'gloves',
+    minRarity: 'orange',
+    emoji: '🐉',
+    accentColor: '#EA580C',
+    secondaryColor: '#FEF08A',
+    visualStyle: 'inferno',
+    description: '【炎魔屠龙套】炙热龙爪重拳护手，爆发恐怖解题威力！',
+  },
+  {
+    id: 'tpl_boots_inferno',
+    setId: 'set_inferno',
+    name: '踏火魔龙重踏战靴',
+    slot: 'boots',
+    minRarity: 'orange',
+    emoji: '🐉',
+    accentColor: '#C2410C',
+    secondaryColor: '#FDE047',
+    visualStyle: 'inferno',
+    description: '【炎魔屠龙套】步步生焰的龙鳞战靴，气吞山河！',
+  },
+  {
+    id: 'tpl_tool_inferno',
+    setId: 'set_inferno',
+    name: '灰烬使者·地狱业火巨斧',
+    slot: 'tool',
+    minRarity: 'orange',
+    emoji: '🔥',
+    accentColor: '#F97316',
+    secondaryColor: '#FEF08A',
+    visualStyle: 'inferno',
+    description: '【炎魔屠龙套】炽烈双面熔岩裂地战斧，世界 BOSS 克星！',
+  },
+  {
+    id: 'tpl_shield_inferno',
+    setId: 'set_inferno',
+    name: '龙颅炎魔烈焰巨盾',
+    slot: 'badge',
+    minRarity: 'orange',
+    emoji: '🐉',
+    accentColor: '#B91C1C',
+    secondaryColor: '#FACC15',
+    visualStyle: 'inferno',
+    description: '【炎魔屠龙套】黄金龙首浮雕熔岩大盾，坚不可摧！',
+  },
+  {
+    id: 'tpl_cape_inferno',
+    setId: 'set_inferno',
+    name: '狱火魔龙翼披风',
+    slot: 'cape',
+    minRarity: 'orange',
+    emoji: '🔥',
+    accentColor: '#B91C1C',
+    secondaryColor: '#FDE047',
+    visualStyle: 'inferno',
+    description: '【炎魔屠龙套】展翼欲飞的火焰魔龙翼披风！',
+  },
+
+  // =========================================================================
+  // 套装 5：🌌 虚空星神·太古宙斯套（太古神话 · 完整 8 部位 · 太古星芒）
+  // =========================================================================
+  {
+    id: 'tpl_hat_void',
+    setId: 'set_void',
+    name: '虚空星环太古神冕',
+    slot: 'hat',
+    minRarity: 'mythic',
+    emoji: '🌌',
+    accentColor: '#22D3EE',
+    secondaryColor: '#E879F9',
+    visualStyle: 'void',
+    description: '【虚空星神套】头顶悬浮星轨光环的太古神冕，洞察万千真理！',
+  },
+  {
+    id: 'tpl_armor_void',
+    setId: 'set_void',
+    name: '银河黑洞太古神甲',
+    slot: 'armor',
+    minRarity: 'mythic',
+    emoji: '🌌',
+    accentColor: '#06B6D4',
+    secondaryColor: '#C084FC',
+    visualStyle: 'void',
+    description: '【虚空星神套】胸口旋转银河星涡核心，吞噬一切错题陷阱！',
+  },
+  {
+    id: 'tpl_pants_void',
+    setId: 'set_void',
+    name: '维度裂隙星辉腿铠',
+    slot: 'pants',
+    minRarity: 'mythic',
+    emoji: '🌌',
+    accentColor: '#0891B2',
+    secondaryColor: '#E879F9',
+    visualStyle: 'void',
+    description: '【虚空星神套】贯穿星穹光柱的太古重铠护腿！',
+  },
+  {
+    id: 'tpl_gloves_void',
+    setId: 'set_void',
+    name: '掌星者太古虚空护手',
+    slot: 'gloves',
+    minRarity: 'mythic',
+    emoji: '🌌',
+    accentColor: '#22D3EE',
+    secondaryColor: '#F0ABFC',
+    visualStyle: 'void',
+    description: '【虚空星神套】双掌环绕璀璨行星轨道，弹指解开压轴题！',
+  },
+  {
+    id: 'tpl_boots_void',
+    setId: 'set_void',
+    name: '跃迁星云太古神靴',
+    slot: 'boots',
+    minRarity: 'mythic',
+    emoji: '🌌',
+    accentColor: '#06B6D4',
+    secondaryColor: '#E879F9',
+    visualStyle: 'void',
+    description: '【虚空星神套】自带星光羽翼的反重力神靴，凌空御风！',
+  },
+  {
+    id: 'tpl_tool_void',
+    setId: 'set_void',
+    name: '创世星陨·太古光轮剑',
+    slot: 'tool',
+    minRarity: 'mythic',
+    emoji: '✨',
+    accentColor: '#22D3EE',
+    secondaryColor: '#E879F9',
+    visualStyle: 'void',
+    description: '【虚空星神套】三段悬浮浮游能量光剑！庇护所第一神话神兵！',
+  },
+  {
+    id: 'tpl_shield_void',
+    setId: 'set_void',
+    name: '苍穹星盘太古神盾',
+    slot: 'badge',
+    minRarity: 'mythic',
+    emoji: '🌌',
+    accentColor: '#0891B2',
+    secondaryColor: '#E879F9',
+    visualStyle: 'void',
+    description: '【虚空星神套】旋转六芒星盘穹顶圣盾，绝世太古至宝！',
+  },
+  {
+    id: 'tpl_cape_void',
+    setId: 'set_void',
+    name: '银河星幕太古神翼袍',
+    slot: 'cape',
+    minRarity: 'mythic',
+    emoji: '🌌',
+    accentColor: '#1E1B4B',
+    secondaryColor: '#22D3EE',
+    visualStyle: 'void',
+    description: '【虚空星神套】将整片星辰星座织入披风，万界独尊！',
+  },
 ];
 
 function randInt(min: number, max: number): number {
@@ -614,6 +1225,7 @@ export function generateLootGear(
   return {
     uid: makeUid(),
     templateId: tpl.id,
+    setId: tpl.setId,
     name: tpl.name,
     slot: tpl.slot,
     rarity,
@@ -938,15 +1550,56 @@ export function getEquippedLootMap(
   return result;
 }
 
+export interface ActiveSetBonusSummary {
+  set: GearSetDef;
+  count: number;
+  activeTiers: GearSetBonusTier[];
+  bonusPower: number;
+}
+
 /**
- * 计算圣骑士总战力（等级 + 8部位全身装备 + 圣光祝福 + 符文收集 + 套装解锁）
+ * 计算当前穿戴装备中激活的套装件数与 2/4/6/8 件共鸣战力加成
+ */
+export function getActiveSetBonuses(
+  equippedMap: Partial<Record<LootGearSlot, LootGearInstance>>
+): { items: ActiveSetBonusSummary[]; totalBonusPower: number } {
+  const counts: Partial<Record<GearSetId, number>> = {};
+  Object.values(equippedMap).forEach((gear) => {
+    if (!gear) return;
+    const setId =
+      gear.setId || LOOT_TEMPLATES.find((t) => t.id === gear.templateId)?.setId;
+    if (setId) {
+      counts[setId] = (counts[setId] || 0) + 1;
+    }
+  });
+
+  const items: ActiveSetBonusSummary[] = [];
+  let totalBonusPower = 0;
+
+  (Object.keys(counts) as GearSetId[]).forEach((sid) => {
+    const cnt = counts[sid] || 0;
+    const def = GEAR_SETS[sid];
+    if (!def || cnt <= 0) return;
+    const activeTiers = def.bonuses.filter((b) => cnt >= b.pieces);
+    const bonusPower = activeTiers.reduce((s, b) => s + b.bonusPower, 0);
+    totalBonusPower += bonusPower;
+    items.push({ set: def, count: cnt, activeTiers, bonusPower });
+  });
+
+  items.sort((a, b) => b.count - a.count || b.bonusPower - a.bonusPower);
+  return { items, totalBonusPower };
+}
+
+/**
+ * 计算圣骑士总战力（等级 + 巅峰 + 8部位全身装备 + 套装共鸣加成 + 圣光祝福 + 符文收集 + 套装皮肤）
  */
 export function computeHeroPower(profile: LearnerProfile): number {
   const lvl = getLevelFromXp(profile.xp || 0);
   const bond = getBondLevel(profile.bondPoints || 0).level;
   const eqMap = getEquippedLootMap(profile);
   const gearPower = Object.values(eqMap).reduce((sum, item) => sum + (item?.power || 0), 0);
+  const setBonus = getActiveSetBonuses(eqMap).totalBonusPower;
   const cardPower = (profile.collectedCardIds || []).length * 14;
   const skinPower = Math.max(0, (profile.unlockedSkinIds || []).length - 1) * 35;
-  return lvl.level * 45 + lvl.paragon * 20 + gearPower + bond * 30 + cardPower + skinPower;
+  return lvl.level * 45 + lvl.paragon * 20 + gearPower + setBonus + bond * 30 + cardPower + skinPower;
 }

@@ -136,6 +136,13 @@ export type LootGearSlot =
 
 export type LootRarity = 'blue' | 'purple' | 'orange' | 'mythic';
 
+export type GearSetId =
+  | 'set_thunder'
+  | 'set_emerald'
+  | 'set_blood'
+  | 'set_inferno'
+  | 'set_void';
+
 export interface GearStat {
   label: string;
   value: number;
@@ -144,6 +151,7 @@ export interface GearStat {
 export interface LootGearInstance {
   uid: string;
   templateId: string;
+  setId?: GearSetId;
   name: string;
   slot: LootGearSlot;
   rarity: LootRarity;
@@ -152,7 +160,19 @@ export interface LootGearInstance {
   emoji: string;
   accentColor: string;
   secondaryColor?: string;
-  visualStyle?: 'steel' | 'frost' | 'flame' | 'shadow' | 'arcane' | 'holy' | 'mythic';
+  visualStyle?:
+    | 'steel'
+    | 'frost'
+    | 'flame'
+    | 'shadow'
+    | 'arcane'
+    | 'holy'
+    | 'mythic'
+    | 'thunder'
+    | 'emerald'
+    | 'blood'
+    | 'inferno'
+    | 'void';
   description: string;
   obtainedFrom: string;
   obtainedAt: number;
