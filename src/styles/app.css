@@ -908,3 +908,16 @@ button:disabled {
   0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.65; }
   50% { transform: scale(1.25) rotate(45deg); opacity: 1; }
 }
+
+/* 暗黑4写实圣骑士肖像相框 */
+.paladin-portrait-shell {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 35%, #23182B 0%, #0D0B10 82%);
+  border: 2.5px solid #D97706;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
