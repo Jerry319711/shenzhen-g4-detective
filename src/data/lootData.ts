@@ -942,11 +942,11 @@ export function getEquippedLootMap(
  * 计算圣骑士总战力（等级 + 8部位全身装备 + 圣光祝福 + 符文收集 + 套装解锁）
  */
 export function computeHeroPower(profile: LearnerProfile): number {
-  const lvl = getLevelFromXp(profile.xp || 0).level;
+  const lvl = getLevelFromXp(profile.xp || 0);
   const bond = getBondLevel(profile.bondPoints || 0).level;
   const eqMap = getEquippedLootMap(profile);
   const gearPower = Object.values(eqMap).reduce((sum, item) => sum + (item?.power || 0), 0);
   const cardPower = (profile.collectedCardIds || []).length * 14;
   const skinPower = Math.max(0, (profile.unlockedSkinIds || []).length - 1) * 35;
-  return lvl * 40 + gearPower + bond * 30 + cardPower + skinPower;
+  return lvl.level * 45 + lvl.paragon * 20 + gearPower + bond * 30 + cardPower + skinPower;
 }

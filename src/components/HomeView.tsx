@@ -95,7 +95,7 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-                <span className="pill pill-purple">Lv.{lvl.level}</span>
+                <span className="pill pill-purple">{lvl.displayLabel}</span>
                 <span className="pill pill-orange">⚔️ 战力 {heroPower}</span>
                 <span className="pill pill-amber">🌍 全球 #{globalBoard.playerRow.rank}</span>
                 <span className="pill pill-blue">{rank.current.badge} {rank.current.title}</span>
@@ -106,7 +106,9 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
 
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, color: '#FDE68A', marginBottom: 5 }}>
-              <span>⚡ 英雄经验 Lv.{lvl.level} ({lvl.currentXp}/{lvl.neededXp} XP)</span>
+              <span>
+                ⚡ {lvl.isMaxBase ? `巅峰经验 ${lvl.displayLabel}` : `英雄经验 ${lvl.displayLabel}`} ({lvl.currentXp}/{lvl.neededXp} XP · {lvl.isMaxBase ? '巅峰上限 P300' : '满60级启巅峰'})
+              </span>
               <span>🃏 符文 {cardsOwned}/{KNOWLEDGE_CARDS.length} · 🐉 BOSS {bossDefeated}/{ADVENTURE_CHAPTERS.length}</span>
             </div>
             <div className="progress-track">
@@ -203,16 +205,16 @@ export const HomeView: React.FC<Props> = ({ profile, allCases, onStartCase, onNa
                 <Crown size={22} />
               </div>
               <div>
-                <div style={{ fontSize: 18, fontWeight: 900, color: '#FDE047' }}>S1 30天月度赛季通行证</div>
+                <div style={{ fontSize: 18, fontWeight: 900, color: '#FDE047' }}>S1 暗黑4 · 90级赛季通行证</div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#BAE6FD' }}>
-                  每日打卡冲 30 级 · 满月领【🌌 太古星穹圣帝套】
+                  每日打卡冲 90 级 · 满级领【🌌 太古星穹圣帝套】
                 </div>
               </div>
             </div>
             <span className="pill pill-amber">Lv.{seasonInfo.currentTier} / {seasonInfo.totalTiers}</span>
           </div>
           <p style={{ margin: 0, fontSize: 13.5, color: '#CBD5E1', fontWeight: 600 }}>
-            30 层双轨狂送蓝/紫/橙极品装备、4 档盲盒与 3 套大天使/屠龙/太古限定全身套装！
+            90 层双轨狂送蓝/紫/橙/太古神装、4 档盲盒与 Lv.20/50/90 三套大天使/屠龙/太古限定全身套装！
           </p>
         </button>
       </div>

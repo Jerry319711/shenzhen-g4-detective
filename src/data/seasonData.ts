@@ -1,8 +1,8 @@
-import { DailyQuestProgress, PropItemDef, PropItemId, SeasonTier, SkinDef } from '../types';
+import { DailyQuestProgress, PropItemDef, PropItemId, SeasonReward, SeasonTier, SkinDef } from '../types';
 
-// ================= 30 天月度赛季通行证硬核防速通参数 =================
-export const DAILY_GRIND_SP_CAP = 200; // 每天通过自由刷题 / 试炼卷 / BOSS / PK 最多获得 200 SP
-export const ELITE_PASS_UNLOCK_STARS = 1200; // 累计 1200⭐ 或 击败全部 6 位世界 BOSS 或 赢得 15 场 PK 免费激活精英暗金轨
+// ================= 暗黑4 原版 90 级长线赛季通行证防速通参数 =================
+export const DAILY_GRIND_SP_CAP = 200; // 每天自由刷题 / 试炼卷 / BOSS / PK 最多计入 200 SP
+export const ELITE_PASS_UNLOCK_STARS = 1800; // 累计 1800⭐ 或 击败全部 6 位世界 BOSS 或 赢得 25 场硬核 PK 免费激活精英暗金轨
 
 // ================= 8 套人类圣骑士暗黑破坏神全身套装 =================
 export const SKIN_CATALOG: SkinDef[] = [
@@ -51,7 +51,7 @@ export const SKIN_CATALOG: SkinDef[] = [
     rarity: 'SSR',
     cost: 0,
     passOnly: true,
-    passTierHint: 'S1 月度通行证 10 级（免费轨）限定解锁',
+    passTierHint: 'S1 暗黑90级通行证 20 级（免费轨）限定解锁',
     emoji: '🕊️',
     description: '暗黑最经典大天使泰瑞尔全身套装！圣白兜帽 + 震撼流光天使双翼！',
     accentColor: '#38BDF8',
@@ -62,7 +62,7 @@ export const SKIN_CATALOG: SkinDef[] = [
     rarity: 'SSR',
     cost: 0,
     passOnly: true,
-    passTierHint: 'S1 月度通行证 20 级（精英暗金轨）限定解锁',
+    passTierHint: 'S1 暗黑90级通行证 50 级（精英暗金轨）限定解锁',
     emoji: '🐉',
     description: '熔岩龙鳞重甲 + 巨型燃焰龙翼 + 尖刺火甲，讨伐世界 BOSS 气场全开！',
     accentColor: '#DC2626',
@@ -83,14 +83,14 @@ export const SKIN_CATALOG: SkinDef[] = [
     rarity: 'MYTHIC',
     cost: 0,
     passOnly: true,
-    passTierHint: 'S1 月度通行证 30 级（满月终极神话套装）',
+    passTierHint: 'S1 暗黑90级通行证 90 级（满级终极神话套装）',
     emoji: '🌌',
     description: '太古神话级全身神甲！量子蓝晶核心 + 星穹能量翼 + 双层太古符文圣环！',
     accentColor: '#06B6D4',
   },
 ];
 
-// ================= 4 大梯度暗黑盲盒抽卡池（专注爆装备、套装与碎片，不破坏通行证节奏！）=================
+// ================= 4 大梯度暗黑盲盒抽卡池 =================
 export interface MysteryBoxDef {
   id: 'box_bronze' | 'box_silver' | 'box_gold' | 'box_mythic';
   name: string;
@@ -121,8 +121,8 @@ export const MYSTERY_BOX_CATALOG: MysteryBoxDef[] = [
     emoji: '🥈',
     cost: 95,
     rarity: 'SR',
-    tagline: '专爆 8 部位紫装/蓝装（头盔/胸甲/护腿/手套/战靴/神兵）与强力道具！',
-    oddsText: '必出 8 部位蓝/紫装或经典神装 · 必掉 3~5 枚套装碎片 + 实战药水',
+    tagline: '专爆 8 部位蓝/紫装（头盔/胸甲/护腿/手套/战靴/神兵）与强力道具！',
+    oddsText: '必出 8 部位装备（蓝70% / 紫28% / 珍稀橙2%）· 必掉 3~5 枚碎片',
     bgGradient: 'linear-gradient(135deg, #F1F5F9, #DBEAFE)',
     borderColor: '#3B82F6',
   },
@@ -132,8 +132,8 @@ export const MYSTERY_BOX_CATALOG: MysteryBoxDef[] = [
     emoji: '🥇',
     cost: 180,
     rarity: 'SSR',
-    tagline: '欧皇最爱！高爆 8 部位极品橙装、套装碎片，更有机会直出全身套装！',
-    oddsText: '22% 欧皇直出全身套装 · 45% 爆极品橙装/紫装 · 必出 6~10 枚套装碎片',
+    tagline: '欧皇最爱！高爆紫装与套装碎片，珍稀几率爆出橙装或全身套装！',
+    oddsText: '14% 直出全身套装 · 24% 爆珍稀橙装 · 62% 紫装 · 必出 6~10 枚碎片',
     bgGradient: 'linear-gradient(135deg, #FEF9C3, #FDE68A)',
     borderColor: '#F59E0B',
   },
@@ -144,7 +144,7 @@ export const MYSTERY_BOX_CATALOG: MysteryBoxDef[] = [
     cost: 320,
     rarity: 'MYTHIC',
     tagline: '至尊豪华大盲盒！高概率直出稀有全身套装或橙装/太古神装，保底狂掉碎片！',
-    oddsText: '45% 直出全身套装或太古/橙装 · 必出 12~18 枚套装碎片 + 全套顶配道具',
+    oddsText: '18% 直出稀有套装 · 26% 橙装 · 20% 太古神装 · 必出 12~18 枚碎片',
     bgGradient: 'linear-gradient(135deg, #EDE9FE, #CFFAFE)',
     borderColor: '#06B6D4',
   },
@@ -199,161 +199,105 @@ export const PROP_CATALOG: PropItemDef[] = [
   },
 ];
 
-// ================= S1 30天月度赛季通行证（30 级双轨 · 总计 12,000 SP，每日最多 400 SP → 真正坚持 1 个月满级！） =================
-export const SEASON_TIERS: SeasonTier[] = [
-  {
-    tier: 1, requiredSp: 250,
-    freeReward: { kind: 'prop', itemId: 'box_bronze', amount: 1, label: '青铜探案盲盒 ×1', emoji: '🥉' },
-    eliteReward: { kind: 'loot_gear', rarity: 'blue', label: '魔法蓝装随机件', emoji: '💙' },
-  },
-  {
-    tier: 2, requiredSp: 550,
-    freeReward: { kind: 'stars', amount: 20, label: '20 战利品星', emoji: '⭐' },
-    eliteReward: { kind: 'prop', itemId: 'item_scanner', amount: 2, label: '透视扫描仪 ×2', emoji: '🔦' },
-  },
-  {
-    tier: 3, requiredSp: 900,
-    freeReward: { kind: 'treats', amount: 2, label: '圣光精粹 ×2', emoji: '🔮' },
-    eliteReward: { kind: 'prop', itemId: 'box_silver', amount: 1, label: '白银装备盲盒 ×1', emoji: '🥈' },
-  },
-  {
-    tier: 4, requiredSp: 1250,
-    freeReward: { kind: 'loot_gear', rarity: 'blue', label: '8部位蓝装随机件', emoji: '💙' },
-    eliteReward: { kind: 'gear', itemId: 'gear_eyes_cool', label: '限定：暗影猎魔眼罩', emoji: '🏴‍☠️' },
-  },
-  {
-    tier: 5, requiredSp: 1650,
-    freeReward: { kind: 'prop', itemId: 'box_silver', amount: 1, label: '白银装备盲盒 ×1', emoji: '🥈' },
-    eliteReward: { kind: 'loot_gear', rarity: 'purple', label: '史诗紫装随机件', emoji: '💜' },
-  },
-  {
-    tier: 6, requiredSp: 2050,
-    freeReward: { kind: 'stars', amount: 25, label: '25 战利品星', emoji: '⭐' },
-    eliteReward: { kind: 'prop', itemId: 'item_boss_bomb', amount: 2, label: 'BOSS 暴击弹 ×2', emoji: '💣' },
-  },
-  {
-    tier: 7, requiredSp: 2450,
-    freeReward: { kind: 'prop', itemId: 'item_fifty', amount: 2, label: '破魔剪刀 ×2', emoji: '✂️' },
-    eliteReward: { kind: 'prop', itemId: 'box_silver', amount: 1, label: '白银装备盲盒 ×1', emoji: '🥈' },
-  },
-  {
-    tier: 8, requiredSp: 2850,
-    freeReward: { kind: 'treats', amount: 3, label: '圣光精粹 ×3', emoji: '🔮' },
-    eliteReward: { kind: 'gear', itemId: 'gear_hat_headset', label: '限定：圣光双翼大头盔', emoji: '🦅' },
-  },
-  {
-    tier: 9, requiredSp: 3250,
-    freeReward: { kind: 'prop', itemId: 'box_bronze', amount: 2, label: '青铜探案盲盒 ×2', emoji: '🥉' },
-    eliteReward: { kind: 'loot_gear', rarity: 'purple', label: '史诗紫装随机件', emoji: '💜' },
-  },
-  {
-    tier: 10, requiredSp: 3700,
-    freeReward: { kind: 'skin', itemId: 'skin_astronaut', label: 'SSR 套装：泰瑞尔大天使套', emoji: '🕊️' },
-    eliteReward: { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' },
-  },
-  {
-    tier: 11, requiredSp: 4100,
-    freeReward: { kind: 'stars', amount: 30, label: '30 战利品星', emoji: '⭐' },
-    eliteReward: { kind: 'prop', itemId: 'item_double_star', amount: 2, label: '双倍药水 ×2', emoji: '🧪' },
-  },
-  {
-    tier: 12, requiredSp: 4500,
-    freeReward: { kind: 'loot_gear', rarity: 'purple', label: '史诗紫装随机件', emoji: '💜' },
-    eliteReward: { kind: 'prop', itemId: 'box_silver', amount: 2, label: '白银装备盲盒 ×2', emoji: '🥈' },
-  },
-  {
-    tier: 13, requiredSp: 4900,
-    freeReward: { kind: 'prop', itemId: 'item_lucky_clover', amount: 3, label: '守护四叶草 ×3', emoji: '🍀' },
-    eliteReward: { kind: 'treats', amount: 4, label: '圣光精粹 ×4', emoji: '🔮' },
-  },
-  {
-    tier: 14, requiredSp: 5300,
-    freeReward: { kind: 'prop', itemId: 'box_silver', amount: 1, label: '白银装备盲盒 ×1', emoji: '🥈' },
-    eliteReward: { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' },
-  },
-  {
-    tier: 15, requiredSp: 5750,
-    freeReward: { kind: 'gear', itemId: 'gear_tool_lightsaber', label: '传说神兵：碧蓝怒火神剑', emoji: '⚔️' },
-    eliteReward: { kind: 'loot_gear', rarity: 'orange', label: '暗金极品橙装 ×1', emoji: '🧡' },
-  },
-  {
-    tier: 16, requiredSp: 6150,
-    freeReward: { kind: 'stars', amount: 35, label: '35 战利品星', emoji: '⭐' },
-    eliteReward: { kind: 'prop', itemId: 'item_scanner', amount: 3, label: '透视扫描仪 ×3', emoji: '🔦' },
-  },
-  {
-    tier: 17, requiredSp: 6550,
-    freeReward: { kind: 'treats', amount: 4, label: '圣光精粹 ×4', emoji: '🔮' },
-    eliteReward: { kind: 'gear', itemId: 'gear_cape_flame', label: '史诗战袍：地狱火魔王披风', emoji: '🔥' },
-  },
-  {
-    tier: 18, requiredSp: 6950,
-    freeReward: { kind: 'prop', itemId: 'box_silver', amount: 2, label: '白银装备盲盒 ×2', emoji: '🥈' },
-    eliteReward: { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' },
-  },
-  {
-    tier: 19, requiredSp: 7350,
-    freeReward: { kind: 'loot_gear', rarity: 'purple', label: '史诗紫装随机件', emoji: '💜' },
-    eliteReward: { kind: 'prop', itemId: 'item_boss_bomb', amount: 3, label: 'BOSS 暴击弹 ×3', emoji: '💣' },
-  },
-  {
-    tier: 20, requiredSp: 7800,
-    freeReward: { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' },
-    eliteReward: { kind: 'skin', itemId: 'skin_dragon', label: 'SSR 套装：狱火屠龙圣骑套', emoji: '🐉' },
-  },
-  {
-    tier: 21, requiredSp: 8200,
-    freeReward: { kind: 'stars', amount: 45, label: '45 战利品星', emoji: '⭐' },
-    eliteReward: { kind: 'loot_gear', rarity: 'orange', label: '暗金极品橙装 ×1', emoji: '🧡' },
-  },
-  {
-    tier: 22, requiredSp: 8600,
-    freeReward: { kind: 'prop', itemId: 'item_double_star', amount: 3, label: '双倍药水 ×3', emoji: '🧪' },
-    eliteReward: { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' },
-  },
-  {
-    tier: 23, requiredSp: 9000,
-    freeReward: { kind: 'treats', amount: 5, label: '圣光精粹 ×5', emoji: '🔮' },
-    eliteReward: { kind: 'gear', itemId: 'gear_hat_mecha', label: '太古战盔：泰瑞尔圣光面甲', emoji: '🌟' },
-  },
-  {
-    tier: 24, requiredSp: 9400,
-    freeReward: { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' },
-    eliteReward: { kind: 'prop', itemId: 'box_mythic', amount: 1, label: '传说神话盲盒 ×1', emoji: '🌌' },
-  },
-  {
-    tier: 25, requiredSp: 9850,
-    freeReward: { kind: 'loot_gear', rarity: 'orange', label: '暗金极品橙装 ×1', emoji: '🧡' },
-    eliteReward: { kind: 'gear', itemId: 'gear_badge_diamond', label: '太古圣盾：暴风之盾', emoji: '💎' },
-  },
-  {
-    tier: 26, requiredSp: 10250,
-    freeReward: { kind: 'stars', amount: 60, label: '60 战利品星', emoji: '⭐' },
-    eliteReward: { kind: 'prop', itemId: 'box_gold', amount: 2, label: '黄金套装盲盒 ×2', emoji: '🥇' },
-  },
-  {
-    tier: 27, requiredSp: 10650,
-    freeReward: { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' },
-    eliteReward: { kind: 'loot_gear', rarity: 'orange', label: '暗金极品橙装 ×1', emoji: '🧡' },
-  },
-  {
-    tier: 28, requiredSp: 11100,
-    freeReward: { kind: 'prop', itemId: 'box_mythic', amount: 1, label: '传说神话盲盒 ×1', emoji: '🌌' },
-    eliteReward: { kind: 'prop', itemId: 'box_mythic', amount: 1, label: '传说神话盲盒 ×1', emoji: '🌌' },
-  },
-  {
-    tier: 29, requiredSp: 11550,
-    freeReward: { kind: 'loot_gear', rarity: 'mythic', label: '太古神话神装 ×1', emoji: '🌌' },
-    eliteReward: { kind: 'stars', amount: 120, label: '120 战利品星', emoji: '⭐' },
-  },
-  {
-    tier: 30, requiredSp: 12000,
-    freeReward: { kind: 'prop', itemId: 'box_mythic', amount: 2, label: '传说神话盲盒 ×2', emoji: '🌌' },
-    eliteReward: { kind: 'skin', itemId: 'skin_mecha', label: '满月终极神话：太古星穹圣帝套', emoji: '🌌' },
-  },
-];
+// ================= 暗黑4 原版 90 级长线双轨通行证（总计 36,000 SP，每日最多 400 SP → 约 90 天满级！） =================
+const SPECIAL_FREE_REWARDS: Record<number, SeasonReward> = {
+  10: { kind: 'loot_gear', rarity: 'purple', label: '史诗紫装随机件', emoji: '💜' },
+  20: { kind: 'skin', itemId: 'skin_astronaut', label: 'SSR 套装：泰瑞尔大天使套', emoji: '🕊️' },
+  30: { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' },
+  40: { kind: 'gear', itemId: 'gear_tool_lightsaber', label: '传说神兵：碧蓝怒火神剑', emoji: '⚔️' },
+  50: { kind: 'loot_gear', rarity: 'orange', label: '暗金极品橙装 ×1', emoji: '🧡' },
+  60: { kind: 'prop', itemId: 'box_gold', amount: 2, label: '黄金套装盲盒 ×2', emoji: '🥇' },
+  70: { kind: 'loot_gear', rarity: 'orange', label: '暗金极品橙装 ×1', emoji: '🧡' },
+  80: { kind: 'prop', itemId: 'box_mythic', amount: 1, label: '传说神话盲盒 ×1', emoji: '🌌' },
+  85: { kind: 'loot_gear', rarity: 'mythic', label: '太古神话神装 ×1', emoji: '🌌' },
+  90: { kind: 'prop', itemId: 'box_mythic', amount: 2, label: '传说神话盲盒 ×2', emoji: '🌌' },
+};
 
-// ================= 每日赛季悬赏任务（共 200 SP/天，配合 200 SP/天刷题上限 = 每日最多 400 SP → 30天满级！） =================
+const SPECIAL_ELITE_REWARDS: Record<number, SeasonReward> = {
+  5: { kind: 'loot_gear', rarity: 'purple', label: '史诗紫装随机件', emoji: '💜' },
+  10: { kind: 'gear', itemId: 'gear_eyes_cool', label: '限定：暗影猎魔眼罩', emoji: '🏴‍☠️' },
+  15: { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' },
+  20: { kind: 'loot_gear', rarity: 'orange', label: '暗金极品橙装 ×1', emoji: '🧡' },
+  25: { kind: 'gear', itemId: 'gear_hat_headset', label: '限定：圣光双翼大头盔', emoji: '🦅' },
+  30: { kind: 'prop', itemId: 'box_mythic', amount: 1, label: '传说神话盲盒 ×1', emoji: '🌌' },
+  35: { kind: 'loot_gear', rarity: 'orange', label: '暗金极品橙装 ×1', emoji: '🧡' },
+  40: { kind: 'gear', itemId: 'gear_cape_flame', label: '史诗战袍：地狱火魔王披风', emoji: '🔥' },
+  45: { kind: 'prop', itemId: 'box_mythic', amount: 1, label: '传说神话盲盒 ×1', emoji: '🌌' },
+  50: { kind: 'skin', itemId: 'skin_dragon', label: 'SSR 套装：狱火屠龙圣骑套', emoji: '🐉' },
+  60: { kind: 'loot_gear', rarity: 'orange', label: '暗金极品橙装 ×1', emoji: '🧡' },
+  65: { kind: 'gear', itemId: 'gear_hat_mecha', label: '太古战盔：泰瑞尔圣光面甲', emoji: '🌟' },
+  70: { kind: 'prop', itemId: 'box_mythic', amount: 1, label: '传说神话盲盒 ×1', emoji: '🌌' },
+  75: { kind: 'gear', itemId: 'gear_badge_diamond', label: '太古圣盾：暴风之盾', emoji: '💎' },
+  80: { kind: 'loot_gear', rarity: 'mythic', label: '太古神话神装 ×1', emoji: '🌌' },
+  85: { kind: 'prop', itemId: 'box_mythic', amount: 2, label: '传说神话盲盒 ×2', emoji: '🌌' },
+  90: { kind: 'skin', itemId: 'skin_mecha', label: '90级终极神话：太古星穹圣帝套', emoji: '🌌' },
+};
+
+function buildDiablo90SeasonTiers(): SeasonTier[] {
+  const tiers: SeasonTier[] = [];
+  for (let tier = 1; tier <= 90; tier++) {
+    // 1~90 级总计 36,000 SP（前期 300 SP/级，逐步递增到后期 450 SP/级）
+    const requiredSp = tier === 90 ? 36000 : Math.round(tier * 350 + (tier * tier * 50) / 90);
+
+    let freeReward: SeasonReward = SPECIAL_FREE_REWARDS[tier];
+    if (!freeReward) {
+      const mod = tier % 5;
+      if (mod === 1) {
+        freeReward =
+          tier >= 45
+            ? { kind: 'prop', itemId: 'box_silver', amount: 1, label: '白银装备盲盒 ×1', emoji: '🥈' }
+            : { kind: 'prop', itemId: 'box_bronze', amount: 1, label: '青铜探案盲盒 ×1', emoji: '🥉' };
+      } else if (mod === 2) {
+        const starAmt = Math.min(60, 18 + Math.floor(tier / 3) * 2);
+        freeReward = { kind: 'stars', amount: starAmt, label: `${starAmt} 战利品星`, emoji: '⭐' };
+      } else if (mod === 3) {
+        const treatAmt = tier >= 50 ? 4 : tier >= 20 ? 3 : 2;
+        freeReward = { kind: 'treats', amount: treatAmt, label: `圣光精粹 ×${treatAmt}`, emoji: '🔮' };
+      } else if (mod === 4) {
+        freeReward =
+          tier >= 40
+            ? { kind: 'loot_gear', rarity: 'purple', label: '史诗紫装随机件', emoji: '💜' }
+            : { kind: 'loot_gear', rarity: 'blue', label: '8部位蓝装随机件', emoji: '💙' };
+      } else {
+        freeReward =
+          tier >= 55
+            ? { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' }
+            : { kind: 'prop', itemId: 'box_silver', amount: 1, label: '白银装备盲盒 ×1', emoji: '🥈' };
+      }
+    }
+
+    let eliteReward: SeasonReward = SPECIAL_ELITE_REWARDS[tier];
+    if (!eliteReward) {
+      const mod = tier % 6;
+      if (mod === 1) {
+        eliteReward =
+          tier >= 35
+            ? { kind: 'loot_gear', rarity: 'purple', label: '史诗紫装随机件', emoji: '💜' }
+            : { kind: 'loot_gear', rarity: 'blue', label: '魔法蓝装随机件', emoji: '💙' };
+      } else if (mod === 2) {
+        eliteReward = { kind: 'prop', itemId: 'item_scanner', amount: 2, label: '透视扫描仪 ×2', emoji: '🔦' };
+      } else if (mod === 3) {
+        eliteReward = { kind: 'prop', itemId: 'box_silver', amount: 1, label: '白银装备盲盒 ×1', emoji: '🥈' };
+      } else if (mod === 4) {
+        eliteReward = { kind: 'prop', itemId: 'item_double_star', amount: 2, label: '双倍药水 ×2', emoji: '🧪' };
+      } else if (mod === 5) {
+        eliteReward = { kind: 'prop', itemId: 'item_boss_bomb', amount: 2, label: 'BOSS 暴击弹 ×2', emoji: '💣' };
+      } else {
+        eliteReward =
+          tier >= 42
+            ? { kind: 'prop', itemId: 'box_gold', amount: 1, label: '黄金套装盲盒 ×1', emoji: '🥇' }
+            : { kind: 'prop', itemId: 'item_lucky_clover', amount: 3, label: '守护四叶草 ×3', emoji: '🍀' };
+      }
+    }
+
+    tiers.push({ tier, requiredSp, freeReward, eliteReward });
+  }
+  return tiers;
+}
+
+export const SEASON_TIERS: SeasonTier[] = buildDiablo90SeasonTiers();
+
+// ================= 每日赛季悬赏任务（共 200 SP/天，配合 200 SP/天刷题上限 = 每日最多 400 SP → 90天满级！） =================
 export interface DailyQuestDef {
   id: string;
   title: string;

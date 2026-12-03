@@ -26,6 +26,7 @@ export const SeasonPassView: React.FC<Props> = ({
   onClaimDailyQuest,
 }) => {
   const [celebrateMsg, setCelebrateMsg] = useState('');
+  const [tierView, setTierView] = useState<'nearby' | 'milestones' | 'all'>('nearby');
   const sp = profile.seasonPoints || 0;
   const info = getSeasonTierInfo(sp);
   const dailyGrindSp = profile.dailyGrindSp || 0;
@@ -35,7 +36,7 @@ export const SeasonPassView: React.FC<Props> = ({
   const canFreeUnlockElite =
     profile.totalStarsEarned >= ELITE_PASS_UNLOCK_STARS ||
     (profile.defeatedBossIds || []).length >= 6 ||
-    pvpWins >= 15;
+    pvpWins >= 25;
   const eliteActive = Boolean(profile.seasonEliteUnlocked);
 
   const claimedFree = new Set(profile.claimedFreeTiers || []);
@@ -44,6 +45,18 @@ export const SeasonPassView: React.FC<Props> = ({
   const dqp = profile.dailyQuestProgress || {
     casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0, pvpWins: 0,
   };
+
+  // 按视图筛选 90 级轨道，让平板端滚动流畅且绝不漏领任何可领奖励
+  const visibleTiers = SEASON_TIERS.filter((t) => {
+    if (tierView === 'all') return true;
+    if (tierView === 'milestones') return t.tier % 5 === 0;
+    const reached = sp >= t.requiredSp;
+    const hasUnclaimed =
+      reached && (!claimedFree.has(t.tier) || (eliteActive && !claimedElite.has(t.tier)));
+    const start = Math.max(1, info.currentTier - 2);
+    const end = Math.min(info.totalTiers, Math.max(12, info.currentTier + 10));
+    return hasUnclaimed || (t.tier >= start && t.tier <= end);
+  });
 
   const triggerToast = (msg: string) => {
     setCelebrateMsg(msg);
@@ -54,7 +67,7 @@ export const SeasonPassView: React.FC<Props> = ({
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {celebrateMsg && <ConfettiBurst />}
 
-      {/* 30天月度赛季主视觉横幅 */}
+      {/* 暗黑4 原版 90 级长线赛季通行证主视觉横幅 */}
       <div
         className="card"
         style={{
@@ -71,25 +84,25 @@ export const SeasonPassView: React.FC<Props> = ({
         <div style={{ flex: 1, minWidth: 250 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
             <span className="pill" style={{ background: '#FACC15', color: '#713F12' }}>
-              🏆 S1 30天月度通行证 · 智慧星辰季
+              🏆 S1 暗黑4 · 90级长线赛季通行证
             </span>
             <span className="pill" style={{ background: 'rgba(56,189,248,0.22)', color: '#E0F2FE', border: '1px solid #38BDF8' }}>
-              每天坚持打卡 · 约 30 天满级 30 级
+              每天坚持打卡 · 约 90 天满级 90 级
             </span>
           </div>
 
           <h2 style={{ margin: '4px 0', fontSize: 24, fontWeight: 900 }}>
-            当前月度等级：Lv.{info.currentTier} / {info.totalTiers}
+            当前赛季等级：Lv.{info.currentTier} / {info.totalTiers}
           </h2>
           <p style={{ margin: '4px 0 10px', fontSize: 13, color: '#CBD5E1', fontWeight: 600 }}>
-            每天自由刷题/试炼卷/PK 最多计入 <strong>{DAILY_GRIND_SP_CAP} SP</strong>，加上每日 5 个悬赏 <strong>200 SP</strong>（合计 400 SP/天）。坚持打卡 30 天直冲 Lv.30 领终极神话【🌌 太古星穹圣帝套装】！
+            每天自由刷题/试炼卷/PK 最多计入 <strong>{DAILY_GRIND_SP_CAP} SP</strong>，加上每日 5 个悬赏 <strong>200 SP</strong>（合计 400 SP/天）。直冲 Lv.20 泰瑞尔大天使、Lv.50 狱火屠龙、Lv.90 终极神话【🌌 太古星穹圣帝套装】！
           </p>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, color: '#BAE6FD', marginBottom: 5 }}>
-            <span>⚡ 累计赛季点：{sp} / 12,000 SP</span>
+            <span>⚡ 累计赛季点：{sp.toLocaleString()} / 36,000 SP</span>
             <span>
               {info.maxReached
-                ? '🎉 已达 30 级满月巅峰！'
+                ? '🎉 已达 90 级暗黑赛季大满贯！'
                 : `距 Lv.${info.nextTier.tier} 还差 ${Math.max(0, info.nextTier.requiredSp - sp)} SP`}
             </span>
           </div>
@@ -103,7 +116,7 @@ export const SeasonPassView: React.FC<Props> = ({
             />
           </div>
 
-          {/* 今日刷题 SP 上限槽（清晰可见，杜绝 20 分钟刷满！） */}
+          {/* 今日刷题 SP 上限槽（清晰可见，杜绝速通！） */}
           <div
             style={{
               marginTop: 10,
@@ -137,7 +150,7 @@ export const SeasonPassView: React.FC<Props> = ({
           <div style={{ marginTop: 12 }}>
             {eliteActive ? (
               <span className="pill" style={{ background: 'linear-gradient(90deg, #F59E0B, #FACC15)', color: '#78350F', padding: '6px 14px', fontSize: 13 }}>
-                <Crown size={15} /> 精英暗金双轨已激活！（30 层双倍领极品橙装与神话套装）
+                <Crown size={15} /> 精英暗金双轨已激活！（90 层双倍领极品橙装与神话套装）
               </span>
             ) : (
               <button
@@ -146,19 +159,19 @@ export const SeasonPassView: React.FC<Props> = ({
                 onClick={() => {
                   sound.playCaseSolved();
                   onUnlockElitePass();
-                  triggerToast('👑 恭喜免费激活【精英暗金双轨】！整条 30 级黄金轨道奖励已为你解锁！');
+                  triggerToast('👑 恭喜免费激活【精英暗金双轨】！整条 90 级黄金轨道奖励已为你解锁！');
                 }}
               >
                 <Crown size={17} />
                 {canFreeUnlockElite
                   ? '免费激活【精英暗金双轨】！'
-                  : `累计 ${ELITE_PASS_UNLOCK_STARS} ⭐（${profile.totalStarsEarned}）或 胜 15 场 PK（${pvpWins}）或 击败 6 位 BOSS 免费解锁`}
+                  : `累计 ${ELITE_PASS_UNLOCK_STARS} ⭐（${profile.totalStarsEarned}）或 胜 25 场 PK（${pvpWins}）或 击败 6 位 BOSS 免费解锁`}
               </button>
             )}
           </div>
         </div>
 
-        {/* 30级终极神话套装预览 */}
+        {/* 90级终极神话套装预览 */}
         <div
           style={{
             background: 'rgba(255,255,255,0.1)',
@@ -169,7 +182,7 @@ export const SeasonPassView: React.FC<Props> = ({
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 900, color: '#67E8F9', marginBottom: 4 }}>
-            ✨ Lv.30 满月终极神话套装
+            ✨ Lv.90 满级终极神话套装
           </div>
           <DetectiveAvatar
             mood="celebrating"
@@ -271,17 +284,45 @@ export const SeasonPassView: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* 30 级双轨月度奖励路线 */}
+      {/* 90 级双轨长线奖励路线 + 快捷筛选 */}
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 8, color: '#FDE68A' }}>
-          <Gift size={20} color="#D97706" /> S1 月度 30 级双轨奖励路线（蓝/紫/橙极品装备 + 3 套限定全身套装）
-        </h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 8, color: '#FDE68A' }}>
+            <Gift size={20} color="#D97706" /> S1 暗黑 90 级双轨奖励路线（蓝/紫/橙/太古神装 + 3 套限定全身套装）
+          </h3>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {(
+              [
+                { id: 'nearby', label: '📍 当前进度附近' },
+                { id: 'milestones', label: '🌟 里程碑大奖 (18层)' },
+                { id: 'all', label: '📜 全部 90 级' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className="btn-soft"
+                style={{
+                  padding: '6px 11px',
+                  fontSize: 12,
+                  background: tierView === tab.id ? '#D97706' : '#1E182B',
+                  color: tierView === tab.id ? '#1C1008' : '#FDE68A',
+                  borderColor: tierView === tab.id ? '#FACC15' : '#453953',
+                }}
+                onClick={() => setTierView(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
-          {SEASON_TIERS.map((t) => {
+          {visibleTiers.map((t) => {
             const reached = sp >= t.requiredSp;
             const freeClaimed = claimedFree.has(t.tier);
             const eliteClaimed = claimedElite.has(t.tier);
+            const isMajorSet = t.tier === 20 || t.tier === 50 || t.tier === 90;
             const isMilestone = t.tier % 5 === 0;
 
             return (
@@ -290,19 +331,23 @@ export const SeasonPassView: React.FC<Props> = ({
                 style={{
                   borderRadius: 16,
                   padding: 14,
-                  background: isMilestone ? 'linear-gradient(145deg, #2B1D35, #1E1728)' : '#120F18',
-                  border: `2px solid ${reached ? '#F59E0B' : '#332940'}`,
+                  background: isMajorSet
+                    ? 'linear-gradient(145deg, #3B1B47, #1E1A36)'
+                    : isMilestone
+                    ? 'linear-gradient(145deg, #2B1D35, #1E1728)'
+                    : '#120F18',
+                  border: `2px solid ${isMajorSet ? '#38BDF8' : reached ? '#F59E0B' : '#332940'}`,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 10,
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className={`pill ${reached ? 'pill-amber' : 'pill-blue'}`} style={{ fontSize: 13 }}>
-                    Lv.{t.tier} {isMilestone ? '🌟 里程碑大奖' : ''}
+                  <span className={`pill ${isMajorSet || reached ? 'pill-amber' : 'pill-blue'}`} style={{ fontSize: 13 }}>
+                    Lv.{t.tier} {isMajorSet ? '👑 限定全身套装' : isMilestone ? '🌟 里程碑大奖' : ''}
                   </span>
                   <span style={{ fontSize: 12, fontWeight: 800, color: reached ? '#34D399' : '#B6A995' }}>
-                    {reached ? '✓ 已达成' : `需 ${t.requiredSp} SP`}
+                    {reached ? '✓ 已达成' : `需 ${t.requiredSp.toLocaleString()} SP`}
                   </span>
                 </div>
 
@@ -392,7 +437,7 @@ export const SeasonPassView: React.FC<Props> = ({
       </div>
 
       <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--ink-muted)', fontWeight: 600 }}>
-        <Star size={14} style={{ verticalAlign: 'middle' }} /> 30 天月度通行证 100% 免费，鼓励孩子每天坚持学习 20 分钟养成好习惯！
+        <Star size={14} style={{ verticalAlign: 'middle' }} /> 暗黑4原版 90 级季度通行证 100% 免费，鼓励孩子每天坚持学习 20 分钟、一整个季度冲击 Lv.90 大满贯！
       </div>
     </div>
   );

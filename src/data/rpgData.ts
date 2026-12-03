@@ -403,24 +403,62 @@ export const ACHIEVEMENTS: (AchievementDef & { check: (p: LearnerProfile) => boo
   },
 ];
 
-export function getLevelFromXp(xp: number): { level: number; currentXp: number; neededXp: number; pct: number } {
+export const MAX_HERO_LEVEL = 60;
+export const MAX_PARAGON_LEVEL = 300;
+export const PARAGON_XP_PER_LEVEL = 15000;
+
+/**
+ * 暗黑破坏神 4 风格真实长线英雄等级曲线：
+ * - 基础等级 Lv.1 ~ Lv.60（每级所需 XP 随等级递增：Lv.1→2 需 250 XP，Lv.10 需 ~2158 XP，Lv.30 需 ~11038 XP）
+ * - 达成 Lv.60 满级后自动解锁暗黑 4 巅峰等级（Paragon P1 ~ P300，每 15,000 XP 升 1 级巅峰！）
+ */
+export function getXpNeedForLevel(level: number): number {
+  const n = Math.max(0, level - 1);
+  return Math.round(250 + n * 140 + n * n * 8);
+}
+
+export function getLevelFromXp(xp: number): {
+  level: number;
+  paragon: number;
+  displayLabel: string;
+  currentXp: number;
+  neededXp: number;
+  pct: number;
+  isMaxBase: boolean;
+} {
   const safeXp = Math.max(0, xp || 0);
-  // 每级所需 XP: 100, 140, 180, 220...
   let level = 1;
   let remaining = safeXp;
-  while (true) {
-    const need = 80 + level * 40;
+
+  while (level < MAX_HERO_LEVEL) {
+    const need = getXpNeedForLevel(level);
     if (remaining < need) {
       return {
         level,
+        paragon: 0,
+        displayLabel: `Lv.${level}`,
         currentXp: remaining,
         neededXp: need,
         pct: Math.round((remaining / need) * 100),
+        isMaxBase: false,
       };
     }
     remaining -= need;
     level += 1;
   }
+
+  // Lv.60 满级后进入巅峰等级 Paragon 1 ~ 300
+  const paragon = Math.min(MAX_PARAGON_LEVEL, Math.floor(remaining / PARAGON_XP_PER_LEVEL));
+  const currentXp = paragon >= MAX_PARAGON_LEVEL ? PARAGON_XP_PER_LEVEL : remaining % PARAGON_XP_PER_LEVEL;
+  return {
+    level: MAX_HERO_LEVEL,
+    paragon,
+    displayLabel: paragon > 0 ? `Lv.60 · 巅峰 P${paragon}` : 'Lv.60 · 巅峰启程',
+    currentXp,
+    neededXp: PARAGON_XP_PER_LEVEL,
+    pct: Math.min(100, Math.round((currentXp / PARAGON_XP_PER_LEVEL) * 100)),
+    isMaxBase: true,
+  };
 }
 
 export function getBondLevel(bondPoints: number): { level: number; title: string; nextNeed: number } {

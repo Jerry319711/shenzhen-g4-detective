@@ -502,7 +502,7 @@ export function App() {
       } else if (reward.kind === 'gear' && reward.itemId) {
         if (!next.unlockedGearIds.includes(reward.itemId)) next.unlockedGearIds.push(reward.itemId);
       } else if (reward.kind === 'loot_gear') {
-        const g = generateLootGear(reward.rarity || 'purple', `S1 月度通行证 Lv.${tier}`);
+        const g = generateLootGear(reward.rarity || 'purple', `S1 暗黑90级通行证 Lv.${tier}`);
         next.gearBag = [g, ...next.gearBag];
         customMsg = `领取 Lv.${tier} 装备大奖：【${g.emoji} ${g.name}】(${LOOT_RARITY_META[g.rarity].short} · 战力 ${g.power}) 已放入背包！`;
       }
@@ -769,8 +769,8 @@ export function App() {
           <div className="stat-chip" style={{ borderColor: '#F97316', color: '#FDBA74' }} title="圣骑士总战力">
             ⚔️ {heroPower}
           </div>
-          <div className="stat-chip" style={{ borderColor: '#A855F7', color: '#E9D5FF' }}>
-            Lv.{lvl.level}
+          <div className="stat-chip" style={{ borderColor: '#A855F7', color: '#E9D5FF' }} title="暗黑4英雄等级（Lv.1~60 + 巅峰P1~P300）">
+            {lvl.displayLabel}
           </div>
           <div className="stat-chip star" title="战利品星币">
             <Star size={15} fill="#FACC15" color="#D97706" />
@@ -926,7 +926,11 @@ export function App() {
           <ParentDashboard
             profile={profile}
             onUpdateProfile={(updater) => setProfile(updater)}
-            onResetAll={() => setProfile(createDefaultProfile())}
+            onResetAll={() => {
+              setProfile(createDefaultProfile());
+              setActiveCase(null);
+              setActiveTab('home');
+            }}
             onBack={() => setActiveTab('home')}
           />
         )}
@@ -948,7 +952,7 @@ export function App() {
           </button>
           <button className={`nav-item ${activeTab === 'season' ? 'active' : ''}`} onClick={() => setActiveTab('season')}>
             <Crown size={18} />
-            <span>月通行证</span>
+            <span>90级通行证</span>
             {claimableSeasonCount > 0 && <span className="badge-dot">{claimableSeasonCount}</span>}
           </button>
           <button className={`nav-item ${activeTab === 'map' ? 'active' : ''}`} onClick={() => setActiveTab('map')}>

@@ -311,7 +311,7 @@ export const WardrobeView: React.FC<Props> = ({
                   ⚔️ {profile.nickname} · 全身 8 部位圣装
                 </div>
                 <div style={{ fontSize: 12, color: '#B6A995', fontWeight: 700 }}>
-                  Lv.{lvl.level} {rank.current.badge} {rank.current.title}
+                  {lvl.displayLabel} {rank.current.badge} {rank.current.title}
                 </div>
               </div>
               <span className="pill pill-orange" style={{ fontSize: 13.5 }}>
