@@ -85,7 +85,12 @@ export const AdventureMapView: React.FC<Props> = ({
   // ================= 世界 BOSS 击杀传奇掉宝 =================
   if (activeBossChapter && victory) {
     const unlockedCard = KNOWLEDGE_CARDS.find((c) => c.id === activeBossChapter.unlockCardId);
-    const droppedBoxName = activeBossChapter.order >= 5 ? '🌌 传说神话盲盒 ×1' : activeBossChapter.order >= 3 ? '🥇 黄金皮肤盲盒 ×1' : '🥈 白银装备盲盒 ×1';
+    const droppedBoxName =
+      activeBossChapter.order >= 5
+        ? '🥇 黄金套装盲盒（首杀）/ 🥉 青铜盒（复刷）'
+        : activeBossChapter.order >= 3
+        ? '🥈 白银装备盲盒（首杀）/ 🥉 青铜盒（复刷）'
+        : '🥉 青铜探案盲盒 ×1';
     return (
       <div className="fade-in">
         <ConfettiBurst />

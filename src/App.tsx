@@ -171,7 +171,7 @@ export function App() {
     if (caseLoot.gear) {
       const g = caseLoot.gear;
       nextProf.gearBag = [g, ...nextProf.gearBag];
-      droppedLootText = `${caseLoot.hitSmallPity ? '🎯 5连战保底爆装！' : '✨ 怪物掉落'} ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power})！已收入背包！`;
+      droppedLootText = `${caseLoot.hitSmallPity ? '🎯 8连战保底爆装！' : '✨ 怪物掉落'} ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power})！已收入背包！`;
     } else if (roll < 0.20) {
       nextProf.inventory.box_bronze = (nextProf.inventory.box_bronze || 0) + 1;
       droppedLootText = '怪物掉落【🥉 青铜探案盲盒 ×1】！';
@@ -408,13 +408,13 @@ export function App() {
       };
 
       if (boxId === 'box_bronze') {
-        const shardGain = 1 + Math.floor(Math.random() * 3);
+        const shardGain = 1 + Math.floor(Math.random() * 2);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        if (roll < 0.45) {
-          const g = generateLootGear(roll < 0.06 ? 'purple' : 'blue', '青铜探案盲盒');
+        if (roll < 0.37) {
+          const g = generateLootGear(roll < 0.02 ? 'purple' : 'blue', '青铜探案盲盒');
           next.gearBag = [g, ...next.gearBag];
           resultText = `爆出 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🧩 ${shardGain} 碎片！`;
-        } else if (roll < 0.78) {
+        } else if (roll < 0.72) {
           inv.item_scanner = (inv.item_scanner || 0) + 1;
           inv.item_fifty = (inv.item_fifty || 0) + 1;
           resultText = `获得 🔦 破盾扫描×1 + ✂️ 破魔剪刀×1 + 🧩 ${shardGain} 套装碎片！`;
@@ -423,39 +423,42 @@ export function App() {
           resultText = `获得 🔮 圣光精粹×2 + 🧩 ${shardGain} 套装碎片！`;
         }
       } else if (boxId === 'box_silver') {
-        const shardGain = 3 + Math.floor(Math.random() * 3);
+        const shardGain = 2 + Math.floor(Math.random() * 3);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        const g = generateLootGear(roll < 0.02 ? 'orange' : roll < 0.30 ? 'purple' : 'blue', '白银装备盲盒');
+        // 白银盲盒：0% 橙装（蓝75% / 紫25%），杜绝低价抽橙
+        const g = generateLootGear(roll < 0.25 ? 'purple' : 'blue', '白银装备盲盒');
         next.gearBag = [g, ...next.gearBag];
         inv.item_double_star = (inv.item_double_star || 0) + 1;
         resultText = `⚔️ 银光爆装！获得 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🧪 双倍药水×1 + 🧩 ${shardGain} 碎片！`;
       } else if (boxId === 'box_gold') {
-        const shardGain = 6 + Math.floor(Math.random() * 5);
+        const shardGain = 5 + Math.floor(Math.random() * 4);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        if (roll < 0.14 && unownedShopSkins.length > 0) {
+        if (roll < 0.10 && unownedShopSkins.length > 0) {
           const sk = unownedShopSkins[Math.floor(Math.random() * unownedShopSkins.length)];
           next.unlockedSkinIds.push(sk.id);
           next.equippedSkinId = sk.id;
           resultText = `🌟 暗金冲天光柱！！欧皇直出全身套装【${sk.emoji} ${sk.name}】 + 🧩 ${shardGain} 碎片！`;
         } else {
-          const g = generateLootGear(roll < 0.28 ? 'orange' : 'purple', '黄金套装盲盒');
+          // 黄金盲盒大幅收紧：仅 3.5% 出珍稀橙装，其余 96.5% 为史诗紫装！
+          const g = generateLootGear(roll < 0.135 ? 'orange' : 'purple', '黄金套装盲盒');
           next.gearBag = [g, ...next.gearBag];
-          next.treats = (next.treats || 0) + 3;
-          resultText = `🔥 金光闪耀！爆出 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🔮 3 圣光精粹 + 🧩 ${shardGain} 碎片！`;
+          next.treats = (next.treats || 0) + 2;
+          resultText = `🔥 金光闪耀！爆出 ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power}) + 🔮 2 圣光精粹 + 🧩 ${shardGain} 碎片！`;
         }
       } else {
-        const shardGain = 12 + Math.floor(Math.random() * 7);
+        const shardGain = 10 + Math.floor(Math.random() * 6);
         next.skinShards = (next.skinShards || 0) + shardGain;
-        if (roll < 0.18 && unownedShopSkins.length > 0) {
+        if (roll < 0.12 && unownedShopSkins.length > 0) {
           const sk = unownedShopSkins[Math.floor(Math.random() * unownedShopSkins.length)];
           next.unlockedSkinIds.push(sk.id);
           next.equippedSkinId = sk.id;
           resultText = `🌌 太古紫光降临！！直出顶级全身套装【${sk.emoji} ${sk.name}】 + 🧩 ${shardGain} 碎片！`;
         } else {
-          const g = generateLootGear(roll < 0.24 ? 'mythic' : roll < 0.50 ? 'orange' : 'purple', '传说神话盲盒');
+          // 神话盲盒大幅收紧：仅 1.5% 太古 / 9% 橙装 / 89.5% 史诗紫装！
+          const g = generateLootGear(roll < 0.135 ? 'mythic' : roll < 0.225 ? 'orange' : 'purple', '传说神话盲盒');
           next.gearBag = [g, ...next.gearBag];
-          inv.item_boss_bomb = (inv.item_boss_bomb || 0) + 2;
-          resultText = `🌌 神话箱爆装！【${g.emoji} ${g.name}】(${LOOT_RARITY_META[g.rarity].short} · 战力 ${g.power}) + 💣 暴击弹×2 + 🧩 ${shardGain} 碎片！`;
+          inv.item_boss_bomb = (inv.item_boss_bomb || 0) + 1;
+          resultText = `🌌 神话箱爆装！【${g.emoji} ${g.name}】(${LOOT_RARITY_META[g.rarity].short} · 战力 ${g.power}) + 💣 暴击弹×1 + 🧩 ${shardGain} 碎片！`;
         }
       }
 
@@ -551,9 +554,10 @@ export function App() {
 
   const handleDefeatBoss = (chap: AdventureChapter) => {
     setProfile((prev) => {
-      const defeatedBossIds = (prev.defeatedBossIds || []).includes(chap.id)
-        ? prev.defeatedBossIds
-        : [...(prev.defeatedBossIds || []), chap.id];
+      const isFirstKill = !(prev.defeatedBossIds || []).includes(chap.id);
+      const defeatedBossIds = isFirstKill
+        ? [...(prev.defeatedBossIds || []), chap.id]
+        : prev.defeatedBossIds;
       const collectedCardIds = (prev.collectedCardIds || []).includes(chap.unlockCardId)
         ? prev.collectedCardIds
         : [...(prev.collectedCardIds || []), chap.unlockCardId];
@@ -561,29 +565,53 @@ export function App() {
         casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0, pvpWins: 0,
       };
       const inv = { ...(prev.inventory || {}) };
-      const dropBox: PropItemId = chap.order >= 5 ? 'box_mythic' : chap.order >= 3 ? 'box_gold' : 'box_silver';
+      // 彻底堵死复刷 BOSS 刷橙装漏洞：仅首杀给高阶盲盒与极低 2% 橙装机会；复刷只掉青铜盲盒 + 过渡蓝/紫装（0% 橙！）
+      const dropBox: PropItemId = isFirstKill
+        ? chap.order >= 5
+          ? 'box_gold'
+          : chap.order >= 3
+          ? 'box_silver'
+          : 'box_bronze'
+        : 'box_bronze';
       inv[dropBox] = (inv[dropBox] || 0) + 1;
+
       const prevPity = prev.lootPity || { sinceLastDrop: 0, purplePity: 0, orangePity: 0 };
-      const hitOrangePity = prevPity.orangePity >= ORANGE_PITY_MAX;
-      const bossRarity = hitOrangePity
-        ? 'orange'
-        : chap.order >= 5
-        ? Math.random() < 0.14 ? 'orange' : 'purple'
-        : Math.random() < 0.06 ? 'orange' : 'purple';
-      const bossGear = generateLootGear(bossRarity, `讨伐世界 BOSS【${chap.bossName}】`);
+      let bossRarity: 'blue' | 'purple' | 'orange' = 'blue';
+      let nextOrangePity = prevPity.orangePity;
+
+      if (isFirstKill) {
+        const hitOrangePity = prevPity.orangePity >= ORANGE_PITY_MAX;
+        if (hitOrangePity) {
+          bossRarity = 'orange';
+          nextOrangePity = 0;
+        } else if (chap.order >= 5 && Math.random() < 0.02) {
+          bossRarity = 'orange';
+          nextOrangePity = 0;
+        } else {
+          bossRarity = chap.order >= 3 ? 'purple' : Math.random() < 0.35 ? 'purple' : 'blue';
+          nextOrangePity = Math.min(ORANGE_PITY_MAX, prevPity.orangePity + 1);
+        }
+      } else {
+        bossRarity = Math.random() < 0.08 ? 'purple' : 'blue';
+      }
+
+      const bossGear = generateLootGear(
+        bossRarity,
+        `${isFirstKill ? '首杀' : '重战'}世界 BOSS【${chap.bossName}】`
+      );
       const nextPity: LootPityState = {
         sinceLastDrop: 0,
-        purplePity: 0,
-        orangePity: bossRarity === 'orange' ? 0 : Math.min(ORANGE_PITY_MAX, prevPity.orangePity + 1),
+        purplePity: bossRarity === 'blue' ? prevPity.purplePity : 0,
+        orangePity: nextOrangePity,
       };
       const spRes = applyCappedGrindSp(prev, 40);
 
       return {
         ...prev,
-        stars: prev.stars + chap.chestStars,
-        totalStarsEarned: prev.totalStarsEarned + chap.chestStars,
-        treats: (prev.treats || 0) + chap.chestTreats,
-        xp: (prev.xp || 0) + 100,
+        stars: prev.stars + (isFirstKill ? chap.chestStars : Math.round(chap.chestStars * 0.45)),
+        totalStarsEarned: prev.totalStarsEarned + (isFirstKill ? chap.chestStars : Math.round(chap.chestStars * 0.45)),
+        treats: (prev.treats || 0) + (isFirstKill ? chap.chestTreats : 1),
+        xp: (prev.xp || 0) + (isFirstKill ? 100 : 45),
         seasonPoints: spRes.nextSeasonPoints,
         dailyGrindSp: spRes.nextDailyGrindSp,
         inventory: inv,
