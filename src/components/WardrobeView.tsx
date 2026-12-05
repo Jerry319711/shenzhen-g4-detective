@@ -103,7 +103,6 @@ export const WardrobeView: React.FC<Props> = ({
   const [sortMode, setSortMode] = useState<'rarity' | 'power' | 'slot'>('rarity');
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [previewOverlay, setPreviewOverlay] = useState<Partial<Record<LootGearSlot, LootGearInstance>>>({});
-  const [avatarViewMode, setAvatarViewMode] = useState<'model' | 'portrait'>('model');
   const [codexSetFilter, setCodexSetFilter] = useState<'all' | 'classic' | GearSetId>('all');
 
   const [previewSkinId, setPreviewSkinId] = useState<SkinId>(profile.equippedSkinId);
@@ -147,10 +146,9 @@ export const WardrobeView: React.FC<Props> = ({
     LOOT_TEMPLATES.filter((t) => t.setId === setId).forEach((tpl) => {
       next[tpl.slot] = templateToPreviewItem(tpl);
     });
-    setAvatarViewMode('model');
     setPreviewOverlay(next);
     sound.playCaseSolved();
-    popToast(`🔥 正在试穿整套【${def.emoji} ${def.name}】(8/8件套装共鸣激活)！注意观察左侧每件装备在身上的独立建模！`);
+    popToast(`🔥 正在试穿整套【${def.emoji} ${def.name}】(8/8件套装共鸣激活)！左侧圣骑士已切换写实套装原画！`);
   };
 
   const handleTryFullOrangePreview = () => {
@@ -343,7 +341,7 @@ export const WardrobeView: React.FC<Props> = ({
                   skinId={profile.equippedSkinId}
                   equippedGear={profile.equippedGear}
                   equippedLoot={activeDisplayLoot}
-                  renderMode={avatarViewMode}
+                  preferGearArt={hasPreview || profile.equippedSkinId === 'skin_classic'}
                   size={162}
                 />
                 <div className="skin-pedestal" style={{ width: 130 }} />
@@ -358,20 +356,6 @@ export const WardrobeView: React.FC<Props> = ({
                   </button>
                 )}
                 <div style={{ display: 'flex', gap: 5, marginTop: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
-                  <button
-                    type="button"
-                    onClick={() => setAvatarViewMode(avatarViewMode === 'model' ? 'portrait' : 'model')}
-                    style={{
-                      padding: '3px 9px',
-                      borderRadius: 999,
-                      fontSize: 11,
-                      fontWeight: 800,
-                      background: avatarViewMode === 'model' ? '#2563EB' : '#7C3AED',
-                      color: '#FFFFFF',
-                    }}
-                  >
-                    {avatarViewMode === 'model' ? '⚔️ 8部位穿戴建模' : '🖼️ 套装写实原画'}
-                  </button>
                   {(
                     [
                       { m: 'happy', label: '😊 战备' },
@@ -1003,12 +987,11 @@ export const WardrobeView: React.FC<Props> = ({
                           }}
                           onClick={() => {
                             sound.playClueFound();
-                            setAvatarViewMode('model');
                             setPreviewOverlay((prev) => ({
                               ...prev,
                               [tpl.slot]: templateToPreviewItem(tpl),
                             }));
-                            popToast(`👀 已将【${tpl.name}】(${sm.short}) 穿到左侧圣骑士身上！`);
+                            popToast(`👀 已试穿【${tpl.name}】(${sm.short})！左侧写实圣骑士已同步更新！`);
                           }}
                         >
                           <span
