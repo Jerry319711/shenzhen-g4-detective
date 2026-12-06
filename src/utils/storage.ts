@@ -220,12 +220,24 @@ export function recordCaseCompletion(
   const maxCombo = Math.max(profile.maxCombo || 0, newCombo);
   const comboBonus = newCombo >= 3 ? Math.min(5, newCombo) : 0;
 
-  // 防通胀平衡星星产出 + 30天月度通行证防速通 SP（单题 8~14 SP，且受每日 200 SP 上限控制）
+  // 防盲猜惩罚 + 防通胀星星产出：
+  // 0 错：全额奖励 + 连杀；错 1 次：6 折奖励；连续猜错 ≥2 次：触发防猜题惩罚（扣 1⭐、0 经验、0 赛季点！）
+  const isGuessPenalty = stats.wrongAttempts >= 2;
   const clueReward = stats.bonusStars >= 5 ? 3 : stats.bonusStars > 0 ? 1 : 0;
-  const baseStars = Math.min(12, detectiveCase.rewardStars) + clueReward + (firstTryPerfect ? 3 : 1) + comboBonus;
-  const earnedStars = stats.doubleStarsActive ? baseStars * 2 : baseStars;
-  const earnedXp = (detectiveCase.difficulty * 12) + (firstTryPerfect ? 12 : 8);
-  const rawSp = 8 + (firstTryPerfect ? 4 : 1) + (stats.bonusStars >= 5 ? 2 : 0);
+  const rawBaseStars = Math.min(12, detectiveCase.rewardStars) + clueReward + (firstTryPerfect ? 3 : 0) + comboBonus;
+  const earnedStars = isGuessPenalty
+    ? -1
+    : stats.wrongAttempts === 1
+    ? Math.max(2, Math.round((stats.doubleStarsActive ? rawBaseStars * 2 : rawBaseStars) * 0.6))
+    : stats.doubleStarsActive
+    ? rawBaseStars * 2
+    : rawBaseStars;
+  const earnedXp = isGuessPenalty
+    ? 0
+    : stats.wrongAttempts === 1
+    ? Math.round((detectiveCase.difficulty * 12 + 6) * 0.6)
+    : detectiveCase.difficulty * 12 + 12;
+  const rawSp = isGuessPenalty ? 0 : 8 + (firstTryPerfect ? 4 : 0) + (stats.bonusStars >= 5 ? 2 : 0);
   const spResult = applyCappedGrindSp(profile, rawSp);
   const earnedSp = spResult.addedSp;
   const earnedTreats = firstTryPerfect && newCombo > 0 && newCombo % 3 === 0 ? 1 : 0;
@@ -298,8 +310,8 @@ export function recordCaseCompletion(
 
   const updated: LearnerProfile = {
     ...profile,
-    stars: profile.stars + earnedStars,
-    totalStarsEarned: profile.totalStarsEarned + earnedStars,
+    stars: Math.max(0, profile.stars + earnedStars),
+    totalStarsEarned: profile.totalStarsEarned + Math.max(0, earnedStars),
     xp: (profile.xp || 0) + earnedXp,
     seasonPoints: spResult.nextSeasonPoints,
     dailyGrindSp: spResult.nextDailyGrindSp,

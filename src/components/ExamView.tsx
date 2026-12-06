@@ -17,12 +17,13 @@ import { DetectiveCase, EquipmentItem, ExamPaper, ExamRecord, LearnerProfile, Lo
 import { EXAM_PAPERS } from '../data/exams';
 import { SKILL_META } from '../data/curriculum';
 import { generateVariantPaperCases } from '../data/proceduralGenerator';
-import { LOOT_RARITY_META, LOOT_SLOT_META, ORANGE_PITY_MAX, PURPLE_PITY_MAX, getEquippedLootMap, rollExamLoot } from '../data/lootData';
+import { LOOT_RARITY_META, LOOT_SLOT_META, MYTHIC_UNIQUE_PITY_MAX, ORANGE_PITY_MAX, PURPLE_PITY_MAX, getEquippedLootMap, rollExamLoot } from '../data/lootData';
 import { DetectiveAvatar } from './DetectiveAvatar';
 import { GearArtwork } from './GearArtwork';
 import { MathVisualizer } from './MathVisualizer';
 import { ConfettiBurst } from './ConfettiBurst';
 import { ScratchpadDrawer } from './ScratchpadDrawer';
+import { checkFreeInputAnswer, isFreeInputStep } from '../utils/answerCheck';
 import { sound, speakEnglish } from '../utils/sound';
 
 interface Props {
@@ -38,6 +39,7 @@ interface Props {
     droppedGears: LootGearInstance[];
     nextPity: LootPityState;
     consolationShards: number;
+    guessPenalty?: boolean;
   }) => void;
   onEquipLoot: (uid: string) => void;
   onPracticeCase: (c: DetectiveCase) => void;
@@ -61,6 +63,7 @@ export const ExamView: React.FC<Props> = ({
 
   const [qIdx, setQIdx] = useState(0);
   const [selections, setSelections] = useState<Record<number, number>>({});
+  const [freeInputs, setFreeInputs] = useState<Record<number, string>>({});
   const [flagged, setFlagged] = useState<Record<number, boolean>>({});
   const [foundMap, setFoundMap] = useState<Record<number, number[]>>({});
   const [clueTip, setClueTip] = useState('');
@@ -78,6 +81,8 @@ export const ExamView: React.FC<Props> = ({
     triggeredOrangePity: boolean;
     consolationShards: number;
     nextPity: LootPityState;
+    guessPenalty: boolean;
+    avgSecPerQ: number;
     skillStats: { skill: SkillCategory; name: string; correct: number; total: number }[];
   } | null>(null);
 
@@ -110,6 +115,7 @@ export const ExamView: React.FC<Props> = ({
     setIsVariantMode(useFreshVariants);
     setQIdx(0);
     setSelections({});
+    setFreeInputs({});
     setFlagged({});
     setFoundMap({});
     setClueTip('');
@@ -165,6 +171,9 @@ export const ExamView: React.FC<Props> = ({
                 </div>
                 <span className="pill pill-purple">
                   💜 紫装保底：{profile.lootPity?.purplePity || 0}/{PURPLE_PITY_MAX}
+                </span>
+                <span className="pill" style={{ background: 'rgba(162,28,175,0.32)', color: '#F0ABFC', border: '1px solid #D946EF' }}>
+                  👑 神话暗金天命：{profile.lootPity?.mythicUniquePity || 0}/{MYTHIC_UNIQUE_PITY_MAX}
                 </span>
               </div>
             </div>
@@ -328,11 +337,26 @@ export const ExamView: React.FC<Props> = ({
             </span>
           </div>
 
-          {/* 试炼卷暗黑爆装光柱战利品区（含双保底幸运值反馈，绝不空手！） */}
+          {/* 试炼卷暗黑爆装光柱战利品区（含防盲猜惩罚 + 双保底幸运值反馈！） */}
           <div style={{ maxWidth: 660, margin: '0 auto 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {triggeredOrangePity && (
+            {finishedData.guessPenalty && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 12,
+                  background: 'rgba(153, 27, 27, 0.42)',
+                  border: '1.5px solid #EF4444',
+                  color: '#FCA5A5',
+                  fontSize: 13.5,
+                  fontWeight: 800,
+                }}
+              >
+                ⚠️ 触发防盲猜惩罚：本卷平均每题仅 {finishedData.avgSecPerQ.toFixed(1)} 秒或得分低于 40 分！本卷 0 掉装 / 0 盲盒 / 0 经验并扣除 5⭐ 诚信星，请认真打开草稿纸重考！
+              </div>
+            )}
+            {triggeredOrangePity && !finishedData.guessPenalty && (
               <div className="pill pill-orange" style={{ justifyContent: 'center', padding: '7px 14px', fontSize: 13 }}>
-                🌟 暗金幸运值蓄满触发！100% 保底冲天光柱爆出珍稀橙装！
+                🌟 保底幸运值蓄满触发！100% 冲天光柱爆出极品装备！
               </div>
             )}
             {droppedGears.length > 0 ? (
@@ -345,10 +369,18 @@ export const ExamView: React.FC<Props> = ({
                     const rm = LOOT_RARITY_META[gear.rarity];
                     const sm = LOOT_SLOT_META[gear.slot];
                     const alreadyEq = equippedUids.includes(gear.uid);
+                    const rarityCls =
+                      gear.rarity === 'mythic_unique'
+                        ? 'mythic-unique-slot'
+                        : gear.rarity === 'orange'
+                        ? 'legendary-slot'
+                        : gear.rarity === 'mythic'
+                        ? 'mythic-slot'
+                        : '';
                     return (
                       <div
                         key={gear.uid}
-                        className={`loot-beam-card ${gear.rarity === 'orange' ? 'legendary-slot' : gear.rarity === 'mythic' ? 'mythic-slot' : ''}`}
+                        className={`loot-beam-card ${rarityCls}`}
                         style={{
                           border: `2px solid ${rm.border}`,
                           boxShadow: rm.glow,
@@ -521,9 +553,17 @@ export const ExamView: React.FC<Props> = ({
   // ================= 正在答题界面（带答题卡 + 标记复查 + 电子草稿纸） =================
   const currentCase = paperCases[qIdx];
   const targetStep = currentCase.steps[currentCase.steps.length - 1];
+  const currentIsFreeInput = isFreeInputStep(targetStep);
   const selectedOpt = selections[qIdx];
+  const currentFreeVal = freeInputs[qIdx] || '';
   const currentFound = foundMap[qIdx] || [];
-  const answeredCount = Object.keys(selections).length;
+  const answeredCount = paperCases.reduce((cnt, c, idx) => {
+    const st = c.steps[c.steps.length - 1];
+    const done = isFreeInputStep(st)
+      ? Boolean((freeInputs[idx] || '').trim())
+      : selections[idx] !== undefined;
+    return cnt + (done ? 1 : 0);
+  }, 0);
   const flaggedCount = Object.values(flagged).filter(Boolean).length;
 
   const handleTokenClick = (tokIdx: number) => {
@@ -544,21 +584,22 @@ export const ExamView: React.FC<Props> = ({
     const unanswered = paperCases.length - answeredCount;
     if (!force && (unanswered > 0 || flaggedCount > 0)) {
       setSubmitWarning(
-        `神探考前检查提醒：${unanswered > 0 ? `还有 ${unanswered} 题未选` : ''}${
+        `神探考前检查提醒：${unanswered > 0 ? `还有 ${unanswered} 题未作答` : ''}${
           unanswered > 0 && flaggedCount > 0 ? '，且' : ''
         }${flaggedCount > 0 ? `有 ${flaggedCount} 题插了待检查小旗子` : ''}！点击下方题号可以快速复查，或者点“确认交卷”。`
       );
       return;
     }
 
-    sound.playCaseSolved();
     let correctCount = 0;
     const missedCases: DetectiveCase[] = [];
     const skillMap = new Map<SkillCategory, { correct: number; total: number }>();
 
     paperCases.forEach((c, idx) => {
       const step = c.steps[c.steps.length - 1];
-      const ok = selections[idx] === step.correctIndex;
+      const ok = isFreeInputStep(step)
+        ? checkFreeInputAnswer(freeInputs[idx] || '', step)
+        : selections[idx] === step.correctIndex;
       if (ok) correctCount += 1;
       else missedCases.push(c);
 
@@ -568,7 +609,14 @@ export const ExamView: React.FC<Props> = ({
 
     const totalCount = paperCases.length;
     const score = Math.round((correctCount / totalCount) * 100);
-    const durationSec = Math.max(10, Math.round((Date.now() - startRef.current) / 1000));
+    const durationSec = Math.max(1, Math.round((Date.now() - startRef.current) / 1000));
+    const avgSecPerQ = durationSec / Math.max(1, totalCount);
+    // 防盲猜检测：平均每题 < 5 秒，或者总分 < 40 分 → 触发防盲猜惩罚！
+    const guessPenalty = avgSecPerQ < 5 || score < 40;
+
+    if (guessPenalty) sound.playGentleOops();
+    else sound.playCaseSolved();
+
     const skillStats = Array.from(skillMap.entries()).map(([skill, val]) => ({
       skill,
       name: SKILL_META.find((s) => s.id === skill)?.shortName || skill,
@@ -586,9 +634,19 @@ export const ExamView: React.FC<Props> = ({
       weakSkills,
     };
 
-    const earnedStars = Math.max(20, Math.round((activePaper.rewardStars * (score + 40)) / 140));
-    const earnedTreats = activePaper.rewardTreats;
-    const lootRes = rollExamLoot(score, totalCount, activePaper.title, profile.lootPity);
+    const earnedStars = guessPenalty ? -5 : Math.max(18, Math.round((activePaper.rewardStars * (score + 40)) / 140));
+    const earnedTreats = guessPenalty ? 0 : activePaper.rewardTreats;
+    const lootRes = guessPenalty
+      ? {
+          drops: [],
+          nextPity: profile.lootPity || { sinceLastDrop: 0, purplePity: 0, orangePity: 0, mythicUniquePity: 0 },
+          pityOrangeGain: 0,
+          triggeredOrangePity: false,
+          triggeredPurplePity: false,
+          consolationShards: 0,
+        }
+      : rollExamLoot(score, totalCount, activePaper.title, profile.lootPity);
+
     onFinishExam({
       paper: activePaper,
       record,
@@ -598,6 +656,7 @@ export const ExamView: React.FC<Props> = ({
       droppedGears: lootRes.drops,
       nextPity: lootRes.nextPity,
       consolationShards: lootRes.consolationShards,
+      guessPenalty,
     });
     setFinishedData({
       record,
@@ -609,6 +668,8 @@ export const ExamView: React.FC<Props> = ({
       triggeredOrangePity: lootRes.triggeredOrangePity,
       consolationShards: lootRes.consolationShards,
       nextPity: lootRes.nextPity,
+      guessPenalty,
+      avgSecPerQ,
       skillStats,
     });
   };
@@ -752,39 +813,86 @@ export const ExamView: React.FC<Props> = ({
           🎯 {currentCase.steps.length > 1 ? `综合解答：${targetStep.prompt.replace(/^第[二三]步（.*?）：|^第[二三]步：/, '')}` : targetStep.prompt}
         </div>
 
-        <div className="option-grid">
-          {targetStep.options.map((opt, idx) => {
-            const active = selectedOpt === idx;
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => {
-                  sound.playClueFound();
-                  setSelections((prev) => ({ ...prev, [qIdx]: idx }));
+        {currentIsFreeInput ? (
+          <div
+            style={{
+              background: '#120F18',
+              border: '2px solid #10B981',
+              borderRadius: 16,
+              padding: '14px 16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#6EE7B7' }}>
+              📝 真实应用题手填作答（无选项防猜题！请点上方草稿纸列式算准再输入答案）
+            </div>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                inputMode={currentCase.subject === 'math' ? 'decimal' : 'text'}
+                value={currentFreeVal}
+                onChange={(e) => {
+                  setFreeInputs((prev) => ({ ...prev, [qIdx]: e.target.value }));
                   setSubmitWarning('');
                 }}
-                className="option-btn"
+                placeholder={targetStep.inputPlaceholder || '请在草稿纸算完输入数字答案…'}
                 style={{
-                  borderColor: active ? '#F59E0B' : '#453953',
-                  background: active ? '#35261A' : '#211C2B',
-                  boxShadow: active ? '0 0 14px rgba(245, 158, 11, 0.35)' : '0 4px 0 #0F0C14',
+                  flex: 1,
+                  minWidth: 180,
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  border: '2px solid #3B304D',
+                  background: '#1C1726',
+                  color: '#FEF3C7',
+                  fontSize: 19,
+                  fontWeight: 900,
+                  outline: 'none',
                 }}
-              >
-                <span
-                  className="option-letter"
+              />
+              {targetStep.inputUnit && (
+                <span className="pill pill-amber" style={{ fontSize: 15, padding: '8px 12px' }}>
+                  {targetStep.inputUnit}
+                </span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="option-grid">
+            {targetStep.options.map((opt, idx) => {
+              const active = selectedOpt === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    sound.playClueFound();
+                    setSelections((prev) => ({ ...prev, [qIdx]: idx }));
+                    setSubmitWarning('');
+                  }}
+                  className="option-btn"
                   style={{
-                    background: active ? '#F59E0B' : '#352D44',
-                    color: active ? '#1C1008' : '#FDE68A',
+                    borderColor: active ? '#F59E0B' : '#453953',
+                    background: active ? '#35261A' : '#211C2B',
+                    boxShadow: active ? '0 0 14px rgba(245, 158, 11, 0.35)' : '0 4px 0 #0F0C14',
                   }}
                 >
-                  {['A', 'B', 'C', 'D'][idx]}
-                </span>
-                <span>{opt}</span>
-              </button>
-            );
-          })}
-        </div>
+                  <span
+                    className="option-letter"
+                    style={{
+                      background: active ? '#F59E0B' : '#352D44',
+                      color: active ? '#1C1008' : '#FDE68A',
+                    }}
+                  >
+                    {['A', 'B', 'C', 'D'][idx]}
+                  </span>
+                  <span>{opt}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {showHintMap[qIdx] && (
           <div style={{ background: '#F5F3FF', border: '2px solid #C4B5FD', borderRadius: 14, padding: '10px 14px', fontSize: 14, color: '#4C1D95', fontWeight: 600 }}>

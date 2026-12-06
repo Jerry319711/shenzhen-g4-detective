@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -20,6 +20,7 @@ import { ConfettiBurst } from './ConfettiBurst';
 import { ScratchpadDrawer } from './ScratchpadDrawer';
 import { CELEBRATION_QUOTES, COURAGE_QUOTES } from '../data/rewards';
 import { KNOWLEDGE_CARDS } from '../data/rpgData';
+import { checkFreeInputAnswer, isFreeInputStep } from '../utils/answerCheck';
 import { sound, speakEnglish } from '../utils/sound';
 
 interface Props {
@@ -101,6 +102,17 @@ export const CasePlayView: React.FC<Props> = ({
   const [luckyCloverActive, setLuckyCloverActive] = useState(false);
   const [propToast, setPropToast] = useState('');
   const [chosenAnswers, setChosenAnswers] = useState<string[]>([]);
+  // 反盲猜机制：3 颗圣心 + 答错 3 秒冷静锁定 + 真实应用题手填输入框
+  const [heroHearts, setHeroHearts] = useState(3);
+  const [guessCooldown, setGuessCooldown] = useState(0);
+  const [caseDefeated, setCaseDefeated] = useState(false);
+  const [freeInput, setFreeInput] = useState('');
+
+  useEffect(() => {
+    if (guessCooldown <= 0) return;
+    const t = window.setTimeout(() => setGuessCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [guessCooldown]);
 
   const isSpotBug = detectiveCase.mode === 'eng_spot_bug';
 
@@ -171,8 +183,32 @@ export const CasePlayView: React.FC<Props> = ({
     }
   };
 
+  const handleWrongPenalty = (fbText: string) => {
+    sound.playGentleOops();
+    const nextWrong = totalWrongAttempts + 1;
+    const nextHearts = Math.max(0, heroHearts - 1);
+    setTotalWrongAttempts(nextWrong);
+    setHeroHearts(nextHearts);
+    setFeedbackTone('warm');
+
+    if (nextHearts <= 0) {
+      // 3 颗圣心全部扣光（连续猜错 3 次）：怪物逃脱，0 奖励并强制重来！
+      setCaseDefeated(true);
+      setFeedbackMsg(`💔 3 颗圣心耗尽！怪物趁机逃脱了（0 奖励）！请先看懂解析，静下心重新挑战！`);
+      return;
+    }
+
+    // 触发 3 秒冷静读题锁定，彻底杜绝 1 秒狂点 A/B/C/D 猜题！
+    setGuessCooldown(3);
+    const penaltyHint =
+      nextWrong >= 2
+        ? '⚠️ 已触发防猜题惩罚（本题 0 经验 0 掉装并扣 1⭐）！请先读完解析再作答：'
+        : '💔 猜错扣除 1 颗圣心（奖励打 6 折，冷静读题 3 秒）：';
+    setFeedbackMsg(`${penaltyHint}${fbText}`);
+  };
+
   const handleSelectOption = (optIndex: number) => {
-    if (stepSolved) return;
+    if (stepSolved || guessCooldown > 0 || caseDefeated) return;
 
     if (cluesFoundBeforeFirstAnswer === null) {
       setCluesFoundBeforeFirstAnswer(allTargetsFound || foundTargetCount > 0);
@@ -198,14 +234,59 @@ export const CasePlayView: React.FC<Props> = ({
         return next;
       });
     } else {
-      sound.playGentleOops();
-      setTotalWrongAttempts((n) => n + 1);
       if (!triedWrongIndices.includes(optIndex)) {
         setTriedWrongIndices((prev) => [...prev, optIndex]);
       }
-      setFeedbackTone('warm');
-      setFeedbackMsg(`🛡️ 圣光护盾挡住了怪物的反击！${fb}`);
+      handleWrongPenalty(fb);
     }
+  };
+
+  const handleSubmitFreeInput = () => {
+    if (stepSolved || guessCooldown > 0 || caseDefeated) return;
+    if (!freeInput.trim()) return;
+
+    if (cluesFoundBeforeFirstAnswer === null) {
+      setCluesFoundBeforeFirstAnswer(allTargetsFound || foundTargetCount > 0);
+    }
+
+    const ok = checkFreeInputAnswer(freeInput, currentStep);
+    if (ok) {
+      sound.playStepSuccess();
+      const totalSteps = detectiveCase.steps.length;
+      const isLast = stepIdx === totalSteps - 1;
+      const stepDmg = isLast ? monsterHp : Math.round(maxHp / totalSteps);
+      const nextHp = Math.max(0, monsterHp - stepDmg);
+      setMonsterHp(nextHp);
+      triggerHitEffect(stepDmg, allTargetsFound);
+
+      setStepSolved(true);
+      setFeedbackTone('success');
+      setFeedbackMsg(currentStep.optionFeedback[currentStep.correctIndex] || '太棒了！完全靠自己算出了正确答案！');
+      setChosenAnswers((prev) => {
+        const next = [...prev];
+        next[stepIdx] = `${freeInput.trim()}${currentStep.inputUnit && !freeInput.includes(currentStep.inputUnit) ? currentStep.inputUnit : ''}`;
+        return next;
+      });
+    } else {
+      handleWrongPenalty(`“${freeInput.trim()}”不太对哦！${currentStep.hints[Math.min(2, totalWrongAttempts)]}`);
+    }
+  };
+
+  const handleRestartCase = () => {
+    setStepIdx(0);
+    setMonsterHp(maxHp);
+    setHeroHearts(3);
+    setGuessCooldown(0);
+    setCaseDefeated(false);
+    setStepSolved(false);
+    setTriedWrongIndices([]);
+    setEliminatedOptions([]);
+    setFreeInput('');
+    setFeedbackMsg('');
+    setFeedbackTone('neutral');
+    setHintLevel(0);
+    setTotalWrongAttempts(0);
+    startTimeRef.current = Date.now();
   };
 
   const handleContinue = () => {
@@ -214,6 +295,7 @@ export const CasePlayView: React.FC<Props> = ({
       setStepSolved(false);
       setTriedWrongIndices([]);
       setEliminatedOptions([]);
+      setFreeInput('');
       setFeedbackMsg('');
       setFeedbackTone('neutral');
       setHintLevel(0);
@@ -430,7 +512,56 @@ export const CasePlayView: React.FC<Props> = ({
     );
   }
 
+  // ================= 3 颗圣心耗尽（连续猜错 3 次）：怪物逃脱，必须冷静重来！ =================
+  if (caseDefeated) {
+    return (
+      <div className="fade-in">
+        <div className="card card-warm" style={{ textAlign: 'center', padding: '30px 22px', borderColor: '#EF4444' }}>
+          <div style={{ marginBottom: 12 }}>
+            <span className="stamp-closed" style={{ borderColor: '#EF4444', color: '#FCA5A5' }}>
+              💔 3 颗圣心耗尽 · 怪物趁乱逃脱（0 奖励）
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center', margin: '10px 0' }}>
+            <DetectiveAvatar mood="encouraging" skinId={skinId} equippedGear={equippedGear} equippedLoot={equippedLoot} size={118} />
+          </div>
+          <h2 style={{ margin: '8px 0 6px', fontSize: 23, fontWeight: 900, color: '#FCA5A5' }}>
+            别急躁猜题哦，{nickname}！慢下来一定能做对！
+          </h2>
+          <p style={{ margin: '0 auto 14px', maxWidth: 520, color: '#FED7AA', fontSize: 14, fontWeight: 700 }}>
+            这道题你连续答错了 3 次，怪物趁机溜走啦（本关 0 星星 / 0 经验 / 0 掉装）。先记住下面的核心法则，重新静下心来把它一击必杀吧！
+          </p>
+          <div
+            style={{
+              maxWidth: 560,
+              margin: '0 auto 18px',
+              background: '#120F18',
+              border: '1.5px solid #F59E0B',
+              borderRadius: 14,
+              padding: '12px 16px',
+              textAlign: 'left',
+              fontSize: 14,
+              color: '#FDE68A',
+              fontWeight: 700,
+            }}
+          >
+            📜 核心通关法则：{detectiveCase.goldenRule}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button className="btn-primary" onClick={handleRestartCase}>
+              ⚔️ 看懂了，重新冷静挑战！
+            </button>
+            <button className="btn-soft" onClick={onBack}>
+              返回庇护所
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const hpPct = Math.round((monsterHp / maxHp) * 100);
+  const currentIsFreeInput = isFreeInputStep(currentStep);
 
   return (
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -443,24 +574,27 @@ export const CasePlayView: React.FC<Props> = ({
           <span className={`pill ${detectiveCase.subject === 'english' ? 'pill-blue' : 'pill-green'}`}>
             {detectiveCase.subject === 'english' ? '🇬🇧 英语魔窟' : '🧮 数学地牢'}
           </span>
+          {currentIsFreeInput && (
+            <span className="pill pill-orange">📝 真实手填应用题（无选项防猜）</span>
+          )}
           <span className="pill pill-amber">{detectiveCase.textbookRef}</span>
         </div>
       </div>
 
-      {/* ================= 暗黑4 实时怪物战斗舞台（每题都有血条 + 护盾条！） ================= */}
-      <div className="combat-arena" style={{ borderColor: tierInfo.border }}>
+      {/* ================= 暗黑4 实时怪物战斗舞台（每题都有血条 + 护盾条 + 圣骑士 3 圣心！） ================= */}
+      <div className="combat-arena" style={{ borderColor: heroHearts <= 1 ? '#EF4444' : tierInfo.border }}>
         {dmgPopup && <div className="dmg-popup">{dmgPopup}</div>}
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
-          {/* 左侧：英雄阿探 */}
+          {/* 左侧：英雄圣骑士 + 3 颗圣心（防猜题！） */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <DetectiveAvatar mood={avatarMood} skinId={skinId} equippedGear={equippedGear} equippedLoot={equippedLoot} size={86} />
             <div>
               <div style={{ fontWeight: 900, fontSize: 15, color: '#FDE68A' }}>
                 {nickname} · 人类圣骑士
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#6EE7B7', fontWeight: 700, marginTop: 3 }}>
-                <Shield size={14} /> 圣光护盾：无敌守护（答错免伤）
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, color: heroHearts <= 1 ? '#FCA5A5' : '#FDE047', fontWeight: 800, marginTop: 3 }}>
+                <Shield size={14} /> 圣心：{Array.from({ length: 3 }, (_, i) => (i < heroHearts ? '❤️' : '🖤')).join('')}（猜错扣心·3空即败）
               </div>
               {detectiveCase.steps.length > 1 && (
                 <div style={{ fontSize: 12, color: '#93C5FD', fontWeight: 700, marginTop: 2 }}>
@@ -647,35 +781,103 @@ export const CasePlayView: React.FC<Props> = ({
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-            <div style={{ fontSize: 16.5, fontWeight: 800, color: '#FDE68A', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ fontSize: 16.5, fontWeight: 800, color: '#FDE68A', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <Swords size={18} color="#F97316" /> {currentStep.prompt}
+              {guessCooldown > 0 && (
+                <span className="pill pill-orange" style={{ fontSize: 12 }}>
+                  ⏳ 冷静读题锁定中 ({guessCooldown}s)…
+                </span>
+              )}
             </div>
 
-            <div className="option-grid">
-              {currentStep.options.map((opt, idx) => {
-                const isEliminated = eliminatedOptions.includes(idx);
-                const isCorrectChosen = stepSolved && idx === currentStep.correctIndex;
-                const isWrongTried = triedWrongIndices.includes(idx);
-                const letter = ['A', 'B', 'C', 'D'][idx];
-                return (
+            {currentIsFreeInput ? (
+              <div
+                style={{
+                  background: '#120F18',
+                  border: '2px solid #10B981',
+                  borderRadius: 16,
+                  padding: '14px 16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#6EE7B7' }}>
+                  📝 真实应用题自主作答（无选择题选项，请打开草稿纸列式算准再输入答案！）
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    inputMode={detectiveCase.subject === 'math' ? 'decimal' : 'text'}
+                    disabled={stepSolved || guessCooldown > 0}
+                    value={freeInput}
+                    onChange={(e) => setFreeInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSubmitFreeInput();
+                    }}
+                    placeholder={currentStep.inputPlaceholder || '请在草稿纸算完后输入答案…'}
+                    style={{
+                      flex: 1,
+                      minWidth: 180,
+                      padding: '12px 14px',
+                      borderRadius: 12,
+                      border: '2px solid #3B304D',
+                      background: '#1C1726',
+                      color: '#FEF3C7',
+                      fontSize: 19,
+                      fontWeight: 900,
+                      outline: 'none',
+                    }}
+                  />
+                  {currentStep.inputUnit && (
+                    <span className="pill pill-amber" style={{ fontSize: 15, padding: '8px 12px' }}>
+                      {currentStep.inputUnit}
+                    </span>
+                  )}
                   <button
-                    key={idx}
                     type="button"
-                    disabled={stepSolved || isEliminated}
-                    onClick={() => handleSelectOption(idx)}
-                    style={isEliminated ? { opacity: 0.3, textDecoration: 'line-through' } : undefined}
-                    className={[
-                      'option-btn',
-                      isCorrectChosen ? 'correct' : '',
-                      isWrongTried ? 'tried-wrong' : '',
-                    ].join(' ')}
+                    className="btn-primary"
+                    disabled={stepSolved || guessCooldown > 0 || !freeInput.trim()}
+                    onClick={handleSubmitFreeInput}
+                    style={{ padding: '12px 20px', fontSize: 15 }}
                   >
-                    <span className="option-letter">{isCorrectChosen ? '⚔️' : isEliminated ? '✂️' : letter}</span>
-                    <span>{opt}</span>
+                    {guessCooldown > 0 ? `冷静思考 ${guessCooldown}s` : '⚔️ 提交手算答案'}
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              </div>
+            ) : (
+              <div className="option-grid">
+                {currentStep.options.map((opt, idx) => {
+                  const isEliminated = eliminatedOptions.includes(idx);
+                  const isCorrectChosen = stepSolved && idx === currentStep.correctIndex;
+                  const isWrongTried = triedWrongIndices.includes(idx);
+                  const letter = ['A', 'B', 'C', 'D'][idx];
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={stepSolved || isEliminated || guessCooldown > 0}
+                      onClick={() => handleSelectOption(idx)}
+                      style={
+                        isEliminated
+                          ? { opacity: 0.3, textDecoration: 'line-through' }
+                          : guessCooldown > 0
+                          ? { opacity: 0.55, cursor: 'not-allowed' }
+                          : undefined
+                      }
+                      className={[
+                        'option-btn',
+                        isCorrectChosen ? 'correct' : '',
+                        isWrongTried ? 'tried-wrong' : '',
+                      ].join(' ')}
+                    >
+                      <span className="option-letter">{isCorrectChosen ? '⚔️' : isEliminated ? '✂️' : letter}</span>
+                      <span>{opt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 

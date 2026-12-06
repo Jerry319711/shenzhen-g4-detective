@@ -12,11 +12,12 @@ const FRAME_BG: Record<LootRarity, [string, string]> = {
   purple: ['#3B0764', '#140A24'],
   orange: ['#7C2D12', '#1C0D08'],
   mythic: ['#083344', '#1E1036'],
+  mythic_unique: ['#701A75', '#1A0826'],
 };
 
 /**
- * 暗黑破坏神风格 80 件装备专属定制 SVG 高清立绘
- * 覆盖 5 大完整 8 部位套装 + 40 件经典散件，每件装备都有独一无二的轮廓、纹章与橙装/太古粒子眩光！
+ * 暗黑破坏神风格 88 件装备专属定制 SVG 高清立绘
+ * 覆盖 5 大完整 8 部位套装 + 8 件极稀有「👑 神话暗金」传世孤品 + 40 件经典散件！
  */
 export const GearArtwork: React.FC<Props> = ({ item, size = 48 }) => {
   const rawId = useId();
@@ -26,7 +27,8 @@ export const GearArtwork: React.FC<Props> = ({ item, size = 48 }) => {
   const c1 = item.accentColor || '#94A3B8';
   const c2 = item.secondaryColor || '#F59E0B';
   const tid = item.templateId;
-  const highGlow = item.rarity === 'orange' || item.rarity === 'mythic';
+  const isMythicUnique = item.rarity === 'mythic_unique';
+  const highGlow = item.rarity === 'orange' || item.rarity === 'mythic' || isMythicUnique;
 
   const renderArtwork = (slot: LootGearSlot) => {
     // ==================== 1. 头盔 (10 款独特造型) ====================
@@ -737,19 +739,28 @@ export const GearArtwork: React.FC<Props> = ({ item, size = 48 }) => {
 
       {renderArtwork(item.slot)}
 
-      {/* 🧡 橙装 / 太古前景闪烁四角星眩光（一眼辨识传说神装！） */}
+      {/* 🧡 橙装 / 太古 / 👑 神话暗金 前景闪烁四角星眩光 */}
       {highGlow && (
         <g filter={`url(#g-${uid})`}>
           <path
             d="M50 10 L51.5 14.5 L56 16 L51.5 17.5 L50 22 L48.5 17.5 L44 16 L48.5 14.5 Z"
-            fill={item.rarity === 'mythic' ? '#ECFEFF' : '#FEF9C3'}
+            fill={isMythicUnique ? '#FEF08A' : item.rarity === 'mythic' ? '#ECFEFF' : '#FEF9C3'}
             className="glare-twinkle"
           />
           <path
             d="M15 14 L16 17 L19 18 L16 19 L15 22 L14 19 L11 18 L14 17 Z"
-            fill={item.rarity === 'mythic' ? '#67E8F9' : '#FDBA74'}
+            fill={isMythicUnique ? '#F0ABFC' : item.rarity === 'mythic' ? '#67E8F9' : '#FDBA74'}
             className="glare-twinkle"
           />
+          {isMythicUnique && (
+            <>
+              <rect x="4" y="4" width="56" height="56" rx="11" fill="none" stroke="#FACC15" strokeWidth="1.4" strokeDasharray="4 3" opacity="0.85" />
+              <circle cx="22" cy="57" r="2.2" fill="#FACC15" />
+              <circle cx="29" cy="57" r="2.2" fill="#F0ABFC" />
+              <circle cx="35" cy="57" r="2.2" fill="#F0ABFC" />
+              <circle cx="42" cy="57" r="2.2" fill="#FACC15" />
+            </>
+          )}
         </g>
       )}
     </svg>

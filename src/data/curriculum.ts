@@ -3,6 +3,7 @@ import { EXTRA_CASES } from './curriculumExtra';
 import { BATCH2_CASES } from './curriculumBatch2';
 import { BATCH3_CASES } from './curriculumBatch3';
 import { HARD_CASES } from './curriculumHard';
+import { HELL_CASES } from './curriculumHell';
 
 export const SKILL_META: SkillMeta[] = [
   {
@@ -1450,8 +1451,9 @@ export const BASE_CASES: DetectiveCase[] = [
   },
 ];
 
-// 统一平衡每宗案件基础星星产出（热身 6⭐ / 进阶 9⭐ / 暗金首领 12⭐），总计 190 宗精选深圳四年级关卡！
+// 统一平衡每宗案件基础星星产出（热身 6⭐ / 进阶 9⭐ / 暗金首领 12⭐），总计 230 宗精选深圳四年级关卡（含 80 道高难压轴题）！
 export const BUILTIN_CASES: DetectiveCase[] = [
+  ...HELL_CASES,
   ...HARD_CASES,
   ...BASE_CASES,
   ...EXTRA_CASES,

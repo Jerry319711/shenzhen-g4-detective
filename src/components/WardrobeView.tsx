@@ -41,6 +41,7 @@ import {
   LOOT_SLOT_META,
   LOOT_TEMPLATES,
   LootTemplate,
+  MYTHIC_UNIQUE_PITY_MAX,
   ORANGE_PITY_MAX,
   PURPLE_PITY_MAX,
   computeHeroPower,
@@ -103,7 +104,7 @@ export const WardrobeView: React.FC<Props> = ({
   const [sortMode, setSortMode] = useState<'rarity' | 'power' | 'slot'>('rarity');
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [previewOverlay, setPreviewOverlay] = useState<Partial<Record<LootGearSlot, LootGearInstance>>>({});
-  const [codexSetFilter, setCodexSetFilter] = useState<'all' | 'classic' | GearSetId>('all');
+  const [codexSetFilter, setCodexSetFilter] = useState<'all' | 'mythic_unique' | 'classic' | GearSetId>('all');
 
   const [previewSkinId, setPreviewSkinId] = useState<SkinId>(profile.equippedSkinId);
   const [stageMood, setStageMood] = useState<AvatarMood>('happy');
@@ -200,7 +201,7 @@ export const WardrobeView: React.FC<Props> = ({
       gearBag
         .filter((g) => {
           if (equippedUidSet.has(g.uid) || g.locked) return false;
-          if (g.rarity === 'orange' || g.rarity === 'mythic') return false;
+          if (g.rarity === 'orange' || g.rarity === 'mythic' || g.rarity === 'mythic_unique') return false;
           const worn = equippedLootMap[g.slot];
           return g.rarity === 'blue' || (worn ? g.power <= worn.power : false);
         })
@@ -223,7 +224,13 @@ export const WardrobeView: React.FC<Props> = ({
     const rm = item ? LOOT_RARITY_META[item.rarity] : null;
     const isSel = Boolean(item && selectedGear?.uid === item.uid);
     const rarityCls =
-      item?.rarity === 'orange' ? 'legendary-slot' : item?.rarity === 'mythic' ? 'mythic-slot' : '';
+      item?.rarity === 'mythic_unique'
+        ? 'mythic-unique-slot'
+        : item?.rarity === 'orange'
+        ? 'legendary-slot'
+        : item?.rarity === 'mythic'
+        ? 'mythic-slot'
+        : '';
 
     return (
       <button
@@ -461,22 +468,26 @@ export const WardrobeView: React.FC<Props> = ({
                   }}
                 />
               </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#F0ABFC', fontWeight: 800, marginTop: 5 }}>
+                <span>👑 神话暗金天命：{profile.lootPity?.mythicUniquePity || 0} / {MYTHIC_UNIQUE_PITY_MAX}</span>
+                <span style={{ color: '#FACC15' }}>仅 95+ 卷 / 16题巅峰PK 极稀产出</span>
+              </div>
               <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 4 }}>
                 考 85+ 试炼卷 / 赢硬核 PK / 首杀世界 BOSS 涨幸运值，满 {ORANGE_PITY_MAX} 点必爆橙装（珍稀保底）！
               </div>
               <details style={{ marginTop: 6, fontSize: 11, color: '#CBD5E1' }}>
                 <summary style={{ cursor: 'pointer', color: '#FDE68A', fontWeight: 800 }}>
-                  🎲 查看透明随机掉率表（暗黑珍稀橙装 · 绝不空手）
+                  🎲 查看透明随机掉率表（含极稀有「👑 神话暗金」）
                 </summary>
                 <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 3, lineHeight: 1.5, color: '#B6A995' }}>
                   <div>• 单题刷怪：精英8%蓝 / 暗金首领14%蓝+2%紫（0%橙，8连刷小保底1蓝装）</div>
-                  <div>• 试炼卷 &lt;60分：35%蓝装（0%紫橙，未掉送1碎片防瞎蒙）</div>
+                  <div>• 试炼卷 &lt;60分：35%蓝装（&lt;40分或平均&lt;5秒疑似盲猜 0 掉落并扣 5⭐）</div>
                   <div>• 试炼卷 60~84分：65%掉装（蓝85% / 紫15% / 橙0%，满6次必出紫）</div>
                   <div>• 试炼卷 85~94分：90%掉装（蓝71% / 紫28% / 橙1%），暗金幸运+1</div>
-                  <div>• 试炼卷 95~100分：必掉装（蓝30% / 紫67% / 橙2.7% / 太古0.3%），幸运+1/+2</div>
-                  <div>• 12/16题硬核PK胜：45%/65%掉装（净橙率约0.8%~2.0%），暗金幸运+1/+2</div>
+                  <div>• 试炼卷 95~100分：必掉装（紫67% / 橙2.7% / 太古0.3% / 👑神话暗金 0.15%）</div>
+                  <div>• 12/16题硬核PK胜：净橙率0.8%~2.0%，16题巅峰胜极稀有 0.12% 👑神话暗金</div>
                   <div>• 世界BOSS：仅首杀给高阶盒+2%橙+幸运+1；复刷仅掉蓝装/青铜盒（0%橙）</div>
-                  <div>• 盲盒：青铜/白银 0%橙 · 黄金盒 3.5%橙 · 神话盒 9%橙/1.5%太古</div>
+                  <div>• 盲盒：青铜/白银 0%橙 · 黄金盒 3.5%橙 · 神话盒 9%橙/1.5%太古/0.4%👑神话暗金</div>
                 </div>
               </details>
             </div>
@@ -526,7 +537,7 @@ export const WardrobeView: React.FC<Props> = ({
                   }}
                   onClick={() => setBagMode('codex')}
                 >
-                  <Sparkles size={14} /> 80件神装 & 5大套装
+                  <Sparkles size={14} /> 88件神装 & 神话暗金
                 </button>
               </div>
 
@@ -843,7 +854,7 @@ export const WardrobeView: React.FC<Props> = ({
                     ✨ 点击任意 1 件立刻穿到左侧圣骑士身上看独立建模，或一键试穿 5 大完整 8 件套装！
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {codexSetFilter !== 'all' && codexSetFilter !== 'classic' ? (
+                    {codexSetFilter !== 'all' && codexSetFilter !== 'classic' && codexSetFilter !== 'mythic_unique' ? (
                       <button
                         type="button"
                         className="btn-primary"
@@ -875,7 +886,7 @@ export const WardrobeView: React.FC<Props> = ({
                   </div>
                 </div>
 
-                {/* 5 大套装 + 经典散件 快速筛选与一键试穿栏 */}
+                {/* 👑 神话暗金 + 5 大套装 + 经典散件 快速筛选与一键试穿栏 */}
                 <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                   <button
                     type="button"
@@ -891,6 +902,30 @@ export const WardrobeView: React.FC<Props> = ({
                     }}
                   >
                     全部 ({LOOT_TEMPLATES.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCodexSetFilter('mythic_unique');
+                      const next: Partial<Record<LootGearSlot, LootGearInstance>> = {};
+                      LOOT_TEMPLATES.filter((t) => t.minRarity === 'mythic_unique').forEach((tpl) => {
+                        next[tpl.slot] = templateToPreviewItem(tpl);
+                      });
+                      setPreviewOverlay(next);
+                      sound.playCaseSolved();
+                      popToast('👑 正在全息瞻仰 8 件至高【神话暗金 · 绝世孤品】！（极度稀有，仅 95+ 卷 / 16 题巅峰 PK / 神话盲盒有微概率爆出！）');
+                    }}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      fontSize: 11.5,
+                      fontWeight: 900,
+                      background: codexSetFilter === 'mythic_unique' ? '#D946EF' : '#260A30',
+                      color: codexSetFilter === 'mythic_unique' ? '#FEF08A' : '#F0ABFC',
+                      border: '1.5px solid #D946EF',
+                    }}
+                  >
+                    👑 神话暗金 (8件·极稀有)
                   </button>
                   {GEAR_SET_LIST.map((s) => (
                     <button
@@ -930,8 +965,24 @@ export const WardrobeView: React.FC<Props> = ({
                   </button>
                 </div>
 
-                {/* 选中某个套装时展示该套装 2/4/6/8 件共鸣预览卡 */}
-                {codexSetFilter !== 'all' && codexSetFilter !== 'classic' && (() => {
+                {/* 选中神话暗金或某个套装时展示说明卡 */}
+                {codexSetFilter === 'mythic_unique' && (
+                  <div
+                    className="mythic-unique-slot"
+                    style={{
+                      padding: '9px 12px',
+                      borderRadius: 12,
+                      background: 'linear-gradient(135deg, rgba(112, 26, 117, 0.55), rgba(146, 64, 14, 0.4))',
+                      border: '1.5px solid #D946EF',
+                      fontSize: 12,
+                      color: '#FEF08A',
+                      fontWeight: 800,
+                    }}
+                  >
+                    👑 暗黑 4 至高品级「神话暗金 Mythic Unique」：全服最稀有孤品（单件战力 560~680 + 5 条太古词条）！仅 95+ 分试炼卷（0.15%）、16 题巅峰 PK 胜（0.12%）、传说神话盲盒（0.4%）极微概率爆出，或满 120 次天命保底必得 1 件！
+                  </div>
+                )}
+                {codexSetFilter !== 'all' && codexSetFilter !== 'classic' && codexSetFilter !== 'mythic_unique' && (() => {
                   const sdef = GEAR_SETS[codexSetFilter];
                   return (
                     <div
@@ -960,7 +1011,8 @@ export const WardrobeView: React.FC<Props> = ({
                 <div className="bag-grid" style={{ maxHeight: 360, overflowY: 'auto', padding: 2 }}>
                   {LOOT_TEMPLATES.filter((t) => {
                     if (codexSetFilter === 'all') return true;
-                    if (codexSetFilter === 'classic') return !t.setId;
+                    if (codexSetFilter === 'mythic_unique') return t.minRarity === 'mythic_unique';
+                    if (codexSetFilter === 'classic') return !t.setId && t.minRarity !== 'mythic_unique';
                     return t.setId === codexSetFilter;
                   })
                     .sort((a, b) =>
@@ -974,7 +1026,13 @@ export const WardrobeView: React.FC<Props> = ({
                       const owned = gearBag.some((g) => g.templateId === tpl.id);
                       const isPreviewed = previewOverlay[tpl.slot]?.templateId === tpl.id;
                       const rarityCls =
-                        tpl.minRarity === 'orange' ? 'legendary-slot' : tpl.minRarity === 'mythic' ? 'mythic-slot' : '';
+                        tpl.minRarity === 'mythic_unique'
+                          ? 'mythic-unique-slot'
+                          : tpl.minRarity === 'orange'
+                          ? 'legendary-slot'
+                          : tpl.minRarity === 'mythic'
+                          ? 'mythic-slot'
+                          : '';
                       return (
                         <button
                           key={tpl.id}

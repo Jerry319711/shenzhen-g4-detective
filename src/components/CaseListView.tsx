@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, Play, Shuffle, Sparkles, Swords } from 'lucide-react';
 import { DetectiveCase, SkillCategory, Subject } from '../types';
 import { SKILL_META } from '../data/curriculum';
+import { isFreeInputStep } from '../utils/answerCheck';
 
 interface Props {
   subject: Subject;
@@ -17,11 +18,13 @@ const DIFF_LABELS: Record<1 | 2 | 3, { label: string; hp: string; color: string;
 };
 
 export const CaseListView: React.FC<Props> = ({ subject, cases, solvedIds, onStartCase }) => {
-  const [selectedSkill, setSelectedSkill] = useState<SkillCategory | 'all'>('all');
+  const [selectedSkill, setSelectedSkill] = useState<SkillCategory | 'all' | 'free_input'>('all');
 
   const skills = SKILL_META.filter((s) => s.subject === subject);
-  const filtered = cases.filter((c) => {
-    if (c.subject !== subject) return false;
+  const subjectCases = cases.filter((c) => c.subject === subject);
+  const freeInputCount = subjectCases.filter((c) => c.steps.some(isFreeInputStep)).length;
+  const filtered = subjectCases.filter((c) => {
+    if (selectedSkill === 'free_input') return c.steps.some(isFreeInputStep);
     if (selectedSkill !== 'all' && c.skill !== selectedSkill) return false;
     return true;
   });
@@ -49,12 +52,14 @@ export const CaseListView: React.FC<Props> = ({ subject, cases, solvedIds, onSta
       >
         <div>
           <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: '#FDE68A' }}>
-            {subject === 'english' ? '🇬🇧 英语语法魔窟（75 只怪物）' : '🧮 数学逻辑地牢（75 只怪物）'}
+            {subject === 'english'
+              ? `🇬🇧 英语语法魔窟（${subjectCases.length} 只怪物）`
+              : `🧮 数学逻辑地牢（${subjectCases.length} 只怪物 · 含 ${freeInputCount} 道手填应用题）`}
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13.5, fontWeight: 600, color: 'var(--ink-muted)' }}>
             {subject === 'english'
-              ? '沪教牛津深圳版 4A/4B 全覆盖 · 每只小怪/精英自带血条与护盾，找出关键词破盾暴击！'
-              : '北师大版 4上/4下 全覆盖 · 每只怪物配动态图解与多段连招，击杀随机掉落暗黑盲盒与皮肤碎片！'}
+              ? '沪教牛津深圳版 4A/4B + 名校培优陷阱 · 猜错扣心并触发 3 秒冷静锁定，逼出真本领！'
+              : '北师大版 4上/4下 + 奥数培优真实手填应用题（无选项防猜题！）· 配草稿纸与动态图解！'}
           </p>
         </div>
         <button className={subject === 'english' ? 'btn-sky' : 'btn-mint'} onClick={handleQuickPick}>
@@ -73,8 +78,21 @@ export const CaseListView: React.FC<Props> = ({ subject, cases, solvedIds, onSta
           }}
           onClick={() => setSelectedSkill('all')}
         >
-          全部怪物 ({cases.filter((c) => c.subject === subject).length})
+          全部怪物 ({subjectCases.length})
         </button>
+        {freeInputCount > 0 && (
+          <button
+            className="btn-soft"
+            style={{
+              background: selectedSkill === 'free_input' ? '#059669' : '#122924',
+              color: selectedSkill === 'free_input' ? '#FFFFFF' : '#6EE7B7',
+              borderColor: '#10B981',
+            }}
+            onClick={() => setSelectedSkill('free_input')}
+          >
+            📝 真实应用题·手填无选项 ({freeInputCount})
+          </button>
+        )}
         {skills.map((sk) => {
           const active = selectedSkill === sk.id;
           return (
@@ -99,6 +117,7 @@ export const CaseListView: React.FC<Props> = ({ subject, cases, solvedIds, onSta
         {filtered.map((c) => {
           const solved = solvedIds.includes(c.id);
           const diff = DIFF_LABELS[c.difficulty];
+          const isFreeInput = c.steps.some(isFreeInputStep);
           return (
             <div
               key={c.id}
@@ -109,10 +128,17 @@ export const CaseListView: React.FC<Props> = ({ subject, cases, solvedIds, onSta
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: 11,
-                borderColor: solved ? '#10B981' : c.difficulty === 3 ? '#EA580C' : '#3D3124',
+                borderColor: solved ? '#10B981' : isFreeInput ? '#0EA5E9' : c.difficulty === 3 ? '#EA580C' : '#3D3124',
               }}
             >
               <div>
+                {isFreeInput && (
+                  <div style={{ marginBottom: 6 }}>
+                    <span className="pill pill-green" style={{ fontSize: 11 }}>
+                      📝 真实应用题 · 自主手填列式（无选项防猜）
+                    </span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 }}>
                   <span className={`pill ${diff.color}`}>
                     {diff.emoji} {diff.label} · {diff.hp}

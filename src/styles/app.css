@@ -871,6 +871,40 @@ button:disabled {
   pointer-events: none;
 }
 
+/* 👑 暗黑4 至高品级「神话暗金 Mythic Unique」紫金超新星脉冲与双色扫光 */
+.mythic-unique-slot {
+  position: relative;
+  overflow: hidden;
+  animation: mythicUniquePulse 1.8s ease-in-out infinite;
+}
+
+.mythic-unique-slot::after {
+  content: "";
+  position: absolute;
+  inset: -45%;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgba(217, 70, 239, 0.52) 45%,
+    rgba(254, 240, 138, 0.85) 50%,
+    rgba(255, 255, 255, 0.92) 53%,
+    rgba(168, 85, 247, 0.45) 60%,
+    transparent 72%
+  );
+  transform: translateX(-100%) rotate(12deg);
+  animation: glareSweep 2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes mythicUniquePulse {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(217, 70, 239, 0.78), 0 0 32px rgba(250, 204, 21, 0.45), inset 0 0 14px rgba(240, 171, 252, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(217, 70, 239, 0.98), 0 0 46px rgba(250, 204, 21, 0.72), inset 0 0 18px rgba(254, 240, 138, 0.48);
+  }
+}
+
 @keyframes glareSweep {
   0% { transform: translateX(-115%) rotate(12deg); }
   55%, 100% { transform: translateX(135%) rotate(12deg); }

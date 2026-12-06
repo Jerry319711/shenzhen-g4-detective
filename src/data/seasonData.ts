@@ -144,7 +144,7 @@ export const MYSTERY_BOX_CATALOG: MysteryBoxDef[] = [
     cost: 480,
     rarity: 'MYTHIC',
     tagline: '终极珍藏大盲盒！高爆史诗紫装与海量碎片，难得一遇橙装/太古神装！',
-    oddsText: '77.5% 史诗紫装 · 12% 稀有套装 · 9% 橙装 · 1.5% 太古神装 · 10~15 枚碎片',
+    oddsText: '77.1% 史诗紫装 · 12% 稀有套装 · 9% 橙装 · 1.5% 太古 · 0.4% 极稀有神话暗金 · 10~15 枚碎片',
     bgGradient: 'linear-gradient(135deg, #EDE9FE, #CFFAFE)',
     borderColor: '#06B6D4',
   },

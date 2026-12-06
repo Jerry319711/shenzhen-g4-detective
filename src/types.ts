@@ -32,6 +32,14 @@ export interface CaseStep {
   optionFeedback: string[];
   hints: [string, string, string];
   visualStage?: number;
+  /** 'input' 表示真实应用题自主列式填答模式（无 A/B/C/D 选项，彻底杜绝猜题！） */
+  answerMode?: 'choice' | 'input';
+  /** 自主填答模式下可接受的正确答案列表（自动容错空格、大小写和单位） */
+  acceptedAnswers?: string[];
+  /** 输入框右侧单位提示（如 '题' / '元' / '秒' / '米'） */
+  inputUnit?: string;
+  /** 输入框占位引导语 */
+  inputPlaceholder?: string;
 }
 
 export type MathVisualSpec =
@@ -134,7 +142,7 @@ export type LootGearSlot =
   | 'badge'
   | 'cape';
 
-export type LootRarity = 'blue' | 'purple' | 'orange' | 'mythic';
+export type LootRarity = 'blue' | 'purple' | 'orange' | 'mythic' | 'mythic_unique';
 
 export type GearSetId =
   | 'set_thunder'
@@ -194,9 +202,10 @@ export interface PvpMatchRecord {
 }
 
 export interface LootPityState {
-  sinceLastDrop: number; // 连续刷题未掉装次数（满 5 次小保底掉 1 件蓝装，杜绝空手）
-  purplePity: number;    // 紫装保底计数（0~4，满 4 次 60+ 试卷或 PK 必出紫装）
-  orangePity: number;    // 暗金橙装幸运值（0~10，高分卷/高难PK/BOSS积攒，满 10 点下一次高分卷或PK胜场必爆橙装！）
+  sinceLastDrop: number;      // 连续刷题未掉装次数（满 8 次小保底掉 1 件蓝装）
+  purplePity: number;         // 紫装保底计数（0~6，满 6 次 60+ 试卷或 PK 必出紫装）
+  orangePity: number;         // 暗金橙装幸运值（0~25，满 25 点高分卷或PK胜场必爆橙装！）
+  mythicUniquePity?: number;  // 👑 神话暗金天命保底（0~120，仅 95+ 卷或 16 题巅峰 PK 胜 +1，极其稀有！）
 }
 
 export interface PvpProfile {

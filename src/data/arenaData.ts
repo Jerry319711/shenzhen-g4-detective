@@ -22,6 +22,7 @@ export interface VirtualPaladin {
 export interface LeaderboardRow {
   id: string;
   rank: number;
+  rankDelta: number; // >0 上升名次，❤️<0 下降名次，0 持平（让榜单真正实时活起来！）
   name: string;
   region: string;
   flag: string;
@@ -39,87 +40,88 @@ export interface LeaderboardRow {
 }
 
 export function getPvpRankTier(rating: number): { title: string; badge: string; color: string } {
-  if (rating >= 2300) return { title: '太古巅峰圣帝', badge: '🌌', color: '#22D3EE' };
-  if (rating >= 1950) return { title: '暗金传奇王者', badge: '👑', color: '#FB923C' };
-  if (rating >= 1650) return { title: '钻石审判领主', badge: '💎', color: '#A855F7' };
+  if (rating >= 3800) return { title: '神话暗金至高帝', badge: '👑', color: '#F0ABFC' };
+  if (rating >= 3000) return { title: '太古巅峰圣帝', badge: '🌌', color: '#22D3EE' };
+  if (rating >= 2300) return { title: '暗金传奇王者', badge: '🔥', color: '#FB923C' };
+  if (rating >= 1750) return { title: '钻石审判领主', badge: '💎', color: '#A855F7' };
   if (rating >= 1350) return { title: '黄金十字军', badge: '🥇', color: '#FACC15' };
   if (rating >= 1100) return { title: '白银猎魔骑士', badge: '🥈', color: '#93C5FD' };
   return { title: '青铜见习圣徒', badge: '🥉', color: '#FDBA74' };
 }
 
-// 精选前 12 名殿堂级全球高手
+// 精选前 12 名殿堂级全球高手（天花板对标暗黑4 巅峰 300 + 神话暗金长线天梯，彻底杜绝一天登顶！）
 const TOP_FLAGSHIP_PALADINS: VirtualPaladin[] = [
   {
     id: 'vp_001', name: 'Aether_Leo', region: '瑞士 · 苏黎世', flag: '🇨🇭',
     skinId: 'skin_mecha', equippedGear: { hat: 'gear_hat_mecha', tool: 'gear_tool_lightsaber', badge: 'gear_badge_diamond', cape: 'gear_cape_flame' },
-    rating: 2680, power: 3820, totalStars: 6200, wins: 186, losses: 21, accuracy: 0.92, avgAnswerSec: 9.5,
-    title: '世界第 1 圣帝', taunt: '12 题硬核压轴大对决，敢挑战全球榜首吗？',
+    rating: 4280, power: 14800, totalStars: 28500, wins: 412, losses: 38, accuracy: 0.94, avgAnswerSec: 11.5,
+    title: '世界第 1 神话圣帝', taunt: '4280 分全球榜首！只有沉心刷完上百局压轴硬核赛才有资格登顶！',
   },
   {
     id: 'vp_002', name: '南山小剑圣', region: '中国 · 深圳南山', flag: '🇨🇳',
     skinId: 'skin_gold_king', equippedGear: { hat: 'gear_hat_crown', tool: 'gear_tool_gold', badge: 'gear_badge_diamond', cape: 'gear_cape_flame' },
-    rating: 2590, power: 3640, totalStars: 5850, wins: 172, losses: 25, accuracy: 0.90, avgAnswerSec: 10.2,
-    title: '深圳湾区冠军', taunt: '同城四年级巅峰长盘赛，比比谁压轴题更稳！',
+    rating: 4120, power: 13950, totalStars: 26200, wins: 388, losses: 42, accuracy: 0.93, avgAnswerSec: 12.0,
+    title: '深圳湾区总冠军', taunt: '同城四年级巅峰长盘赛，比比谁奥数应用题零失误！',
   },
   {
     id: 'vp_003', name: 'Sakura_Knight', region: '日本 · 东京', flag: '🇯🇵',
     skinId: 'skin_astronaut', equippedGear: { hat: 'gear_hat_headset', tool: 'gear_tool_lightsaber', badge: 'gear_badge_clover', cape: 'gear_cape_star' },
-    rating: 2510, power: 3490, totalStars: 5420, wins: 160, losses: 28, accuracy: 0.89, avgAnswerSec: 10.6,
-    title: '正义大天使', taunt: '英语长句改错和时态陷阱，一招都别想骗过我！',
+    rating: 3980, power: 13180, totalStars: 24100, wins: 365, losses: 46, accuracy: 0.92, avgAnswerSec: 12.4,
+    title: '正义大天使', taunt: '英语高阶语法陷阱和时态转换，一招都别想骗过我！',
   },
   {
     id: 'vp_004', name: 'Storm_Lucas', region: '美国 · 纽约', flag: '🇺🇸',
     skinId: 'skin_dragon', equippedGear: { hat: 'gear_hat_crown', tool: 'gear_tool_gold', badge: 'gear_badge_diamond', cape: 'gear_cape_flame' },
-    rating: 2440, power: 3350, totalStars: 5100, wins: 149, losses: 30, accuracy: 0.88, avgAnswerSec: 11.0,
-    title: '狱火屠龙者', taunt: '准备打满 12 回合高难压轴吗？来战！',
+    rating: 3850, power: 12450, totalStars: 22400, wins: 344, losses: 49, accuracy: 0.91, avgAnswerSec: 12.8,
+    title: '狱火屠龙者', taunt: '16 题巅峰压轴大师赛，敢来真刀真枪拼血条吗？',
   },
   {
     id: 'vp_005', name: '福田奥数王', region: '中国 · 深圳福田', flag: '🇨🇳',
     skinId: 'skin_mecha', equippedGear: { hat: 'gear_hat_mecha', tool: 'gear_tool_wand', badge: 'gear_badge_diamond' },
-    rating: 2375, power: 3210, totalStars: 4860, wins: 141, losses: 31, accuracy: 0.87, avgAnswerSec: 11.4,
-    title: '福田逻辑之王', taunt: '盈亏、追及、倒扣分鸡兔同笼我全都能秒杀！',
+    rating: 3730, power: 11820, totalStars: 20900, wins: 326, losses: 52, accuracy: 0.90, avgAnswerSec: 13.1,
+    title: '福田逻辑之王', taunt: '手填应用题无选项防猜！盈亏、追及、倒扣分我全能手算！',
   },
   {
     id: 'vp_006', name: 'Merlion_Kai', region: '新加坡', flag: '🇸🇬',
     skinId: 'skin_gold_king', equippedGear: { hat: 'gear_hat_headset', tool: 'gear_tool_lightsaber', badge: 'gear_badge_clover' },
-    rating: 2310, power: 3090, totalStars: 4620, wins: 134, losses: 32, accuracy: 0.86, avgAnswerSec: 11.8,
+    rating: 3620, power: 11260, totalStars: 19600, wins: 309, losses: 54, accuracy: 0.89, avgAnswerSec: 13.4,
     title: '狮城双语圣骑', taunt: '英数双修才是真正的全球十强！',
   },
   {
     id: 'vp_007', name: 'Thames_Arthur', region: '英国 · 伦敦', flag: '🇬🇧',
     skinId: 'skin_astronaut', equippedGear: { hat: 'gear_hat_crown', tool: 'gear_tool_lightsaber', badge: 'gear_badge_clover' },
-    rating: 2255, power: 2980, totalStars: 4380, wins: 127, losses: 33, accuracy: 0.85, avgAnswerSec: 12.1,
-    title: '皇家骑士团长', taunt: '牛津高阶语法对决，让我们认真较量一番！',
+    rating: 3520, power: 10720, totalStars: 18400, wins: 294, losses: 56, accuracy: 0.89, avgAnswerSec: 13.6,
+    title: '皇家骑士团长', taunt: '牛津高阶语法对决，让我们沉着较量一番！',
   },
   {
     id: 'vp_008', name: '魔都闪电侠', region: '中国 · 上海', flag: '🇨🇳',
     skinId: 'skin_ninja', equippedGear: { hat: 'gear_hat_wizard', tool: 'gear_tool_gold', badge: 'gear_badge_diamond' },
-    rating: 2200, power: 2870, totalStars: 4160, wins: 121, losses: 34, accuracy: 0.84, avgAnswerSec: 11.5,
-    title: '暗影瞬杀者', taunt: '既要快又要准，看谁在长盘 PK 中不失误！',
+    rating: 3425, power: 10240, totalStars: 17300, wins: 280, losses: 58, accuracy: 0.88, avgAnswerSec: 13.2,
+    title: '暗影瞬杀者', taunt: '不比手快瞎猜，比谁在长盘 PK 里满血零失误！',
   },
   {
     id: 'vp_009', name: 'HanRiver_Min', region: '韩国 · 首尔', flag: '🇰🇷',
     skinId: 'skin_wizard', equippedGear: { hat: 'gear_hat_wizard', tool: 'gear_tool_wand', badge: 'gear_badge_clover' },
-    rating: 2150, power: 2770, totalStars: 3940, wins: 115, losses: 34, accuracy: 0.84, avgAnswerSec: 12.4,
+    rating: 3340, power: 9810, totalStars: 16200, wins: 268, losses: 60, accuracy: 0.88, avgAnswerSec: 13.8,
     title: '秘法雷霆骑士', taunt: '奥术魔法阵展开，欢迎来到世界前十门槛！',
   },
   {
     id: 'vp_010', name: '香江圣光骑', region: '中国 · 香港', flag: '🇭🇰',
     skinId: 'skin_gold_king', equippedGear: { hat: 'gear_hat_classic', tool: 'gear_tool_lightsaber', badge: 'gear_badge_clover' },
-    rating: 2100, power: 2680, totalStars: 3740, wins: 109, losses: 35, accuracy: 0.83, avgAnswerSec: 12.6,
+    rating: 3260, power: 9400, totalStars: 15200, wins: 256, losses: 61, accuracy: 0.87, avgAnswerSec: 14.0,
     title: '维港守望者', taunt: '粤港澳大湾区四年级强强对话，请出招！',
   },
   {
     id: 'vp_011', name: 'Maple_Noah', region: '加拿大 · 多伦多', flag: '🇨🇦',
     skinId: 'skin_ice', equippedGear: { hat: 'gear_hat_headset', tool: 'gear_tool_lightsaber' },
-    rating: 2055, power: 2590, totalStars: 3560, wins: 104, losses: 35, accuracy: 0.82, avgAnswerSec: 12.8,
+    rating: 3185, power: 9020, totalStars: 14300, wins: 245, losses: 62, accuracy: 0.86, avgAnswerSec: 14.2,
     title: '凛冬冰霜骑士', taunt: '沉着画图计算，绝不掉进粗心陷阱！',
   },
   {
     id: 'vp_012', name: '宝安暴风盾', region: '中国 · 深圳宝安', flag: '🇨🇳',
     skinId: 'skin_dragon', equippedGear: { hat: 'gear_hat_classic', tool: 'gear_tool_wand', badge: 'gear_badge_diamond' },
-    rating: 2010, power: 2510, totalStars: 3390, wins: 99, losses: 35, accuracy: 0.82, avgAnswerSec: 13.0,
-    title: '不破圣盾领主', taunt: '来试试能不能用压轴题击穿我的暴风之盾！',
+    rating: 3115, power: 8680, totalStars: 13500, wins: 235, losses: 64, accuracy: 0.86, avgAnswerSec: 14.4,
+    title: '不破圣盾领主', taunt: '来试试能不能用奥数应用题击穿我的暴风之盾！',
   },
 ];
 
@@ -211,16 +213,17 @@ function buildAll999Paladins(): VirtualPaladin[] {
         : `${base.name}·${EXTRA_SUFFIXES[(i + cycle * 3) % EXTRA_SUFFIXES.length]}`;
 
     const progress = i / (countNeeded - 1); // 0 -> 1 (rank #13 -> #999)
-    // 天梯分从 2005 平滑递减到 660
-    const rating = Math.round(2005 - progress * 1345 + ((i * 7) % 9) - 4);
-    const power = Math.round(2480 - progress * 2120 + ((i * 19) % 35));
-    const totalStars = Math.round(3350 - progress * 3270 + ((i * 23) % 45));
-    const winRateTarget = 0.80 - progress * 0.42; // 80% -> 38%
-    const totalGames = Math.max(10, Math.round(140 - progress * 124));
-    const wins = Math.max(4, Math.round(totalGames * winRateTarget));
+    // 使用指数陡峭曲线：前 100 名高不可攀（2400~3100分 / 6500~8600战力），中游 1000~1700 分竞争极其激烈！
+    const curve = Math.pow(1 - progress, 1.65);
+    const rating = Math.round(720 + curve * 2380 + ((i * 7) % 13) - 6);
+    const power = Math.round(420 + curve * 8150 + ((i * 19) % 55));
+    const totalStars = Math.round(120 + curve * 13100 + ((i * 23) % 65));
+    const winRateTarget = 0.84 - progress * 0.44; // 84% -> 40%
+    const totalGames = Math.max(12, Math.round(220 - progress * 204));
+    const wins = Math.max(5, Math.round(totalGames * winRateTarget));
     const losses = Math.max(3, totalGames - wins);
-    const accuracy = Number((0.82 - progress * 0.36).toFixed(2)); // 0.82 -> 0.46
-    const avgAnswerSec = Number((12.0 + progress * 13.0).toFixed(1)); // 12.0s -> 25.0s
+    const accuracy = Number((0.86 - progress * 0.36).toFixed(2)); // 0.86 -> 0.50
+    const avgAnswerSec = Number((13.0 + progress * 14.0).toFixed(1)); // 13.0s -> 27.0s
 
     const tier = getPvpRankTier(rating);
     const skinIdx = Math.min(
@@ -272,76 +275,144 @@ export const GLOBAL_VIRTUAL_PALADINS: VirtualPaladin[] = buildAll999Paladins();
 export type LeaderboardKind = 'rating' | 'power' | 'stars';
 
 /**
- * 构建包含真实玩家在内的 121 人全球虚拟排行榜
+ * 确定性伪随机哈希，用于让 999 名全球圣骑士随时间（每 10 分钟 + 每日）真实动态冲榜波动！
+ */
+function seededDrift(index: number, epoch: number): number {
+  const x = Math.sin((index + 1) * 12.9898 + (epoch + 7) * 78.233) * 43758.5453;
+  return x - Math.floor(x); // 0..1
+}
+
+export function getLiveLeaderboardEpoch(manualBump = 0): number {
+  // 每 10 分钟自然跳动一次全球战况，加上玩家手动点击“刷新实时战况”或打完一局 PK 后的即时更新
+  return Math.floor(Date.now() / (10 * 60 * 1000)) + manualBump;
+}
+
+function getLiveVirtualPaladins(epoch: number): VirtualPaladin[] {
+  // 按天缓慢自然增长（模拟全球 999 名同学每天也在学习做题涨分！）
+  const dayOffset = Math.max(0, Math.floor((Date.now() - Date.UTC(2026, 11, 1)) / 86400000));
+  return GLOBAL_VIRTUAL_PALADINS.map((vp, idx) => {
+    const r1 = seededDrift(idx, epoch);
+    const r2 = seededDrift(idx + 331, epoch);
+    const ratingSwing = Math.round((r1 - 0.46) * 58) + Math.min(260, Math.round(dayOffset * (idx < 100 ? 4.5 : 2.2)));
+    const powerSwing = Math.round((r2 - 0.44) * 140) + Math.min(600, Math.round(dayOffset * (idx < 100 ? 12 : 6)));
+    const starSwing = Math.round(r1 * 45) + Math.min(1200, dayOffset * 18);
+    const extraWins = Math.max(0, Math.round(r1 * 6) + Math.min(35, Math.floor(dayOffset * 0.8)));
+    const extraLosses = Math.max(0, Math.round((1 - r1) * 4) + Math.min(20, Math.floor(dayOffset * 0.4)));
+    const nextRating = Math.max(620, vp.rating + ratingSwing);
+    return {
+      ...vp,
+      rating: nextRating,
+      power: Math.max(300, vp.power + powerSwing),
+      totalStars: Math.max(50, vp.totalStars + starSwing),
+      wins: vp.wins + extraWins,
+      losses: vp.losses + extraLosses,
+      title: getPvpRankTier(nextRating).title,
+    };
+  });
+}
+
+/**
+ * 实时全球战报滚条（每 10 分钟或手动刷新即时变化）
+ */
+export function getLiveArenaNewsFeed(epoch: number): string[] {
+  const live = getLiveVirtualPaladins(epoch);
+  const pick = (offset: number) => live[Math.floor(seededDrift(offset, epoch) * Math.min(180, live.length))];
+  const a1 = pick(11);
+  const b1 = pick(29);
+  const a2 = pick(47);
+  const a3 = pick(73);
+  const gain = 14 + Math.floor(seededDrift(91, epoch) * 9);
+  return [
+    `⚔️ 刚刚：${a1.flag} ${a1.name} 在 12 题硬核 PK 战胜 ${b1.flag} ${b1.name}，天梯分 +${gain}！`,
+    `🔥 冲榜快讯：${a2.flag} ${a2.name} 战力飙升至 ${a2.power.toLocaleString()}，连升名次！`,
+    `📝 考场捷报：${a3.flag} ${a3.name} 攻克 20 题奥数手填压轴大卷，喜提 95+ 高分！`,
+  ];
+}
+
+/**
+ * 构建包含真实玩家在内的 1,000 人实时动态全球排行榜（含相对上一时段的排名升降 ▲/▼！）
  */
 export function buildGlobalLeaderboard(
   profile: LearnerProfile,
-  kind: LeaderboardKind
-): { rows: LeaderboardRow[]; playerRow: LeaderboardRow; beatPct: number; totalCount: number } {
+  kind: LeaderboardKind,
+  manualBump = 0
+): { rows: LeaderboardRow[]; playerRow: LeaderboardRow; beatPct: number; totalCount: number; epoch: number } {
+  const epoch = getLiveLeaderboardEpoch(manualBump);
   const playerPower = computeHeroPower(profile);
   const pvp = profile.pvp || { rating: 1000, wins: 0, losses: 0, streak: 0, bestStreak: 0, history: [] };
   const playerTotal = pvp.wins + pvp.losses;
   const playerWinRate = playerTotal > 0 ? Math.round((pvp.wins / playerTotal) * 100) : 0;
   const playerTier = getPvpRankTier(pvp.rating);
 
-  const all: Omit<LeaderboardRow, 'rank'>[] = [
-    ...GLOBAL_VIRTUAL_PALADINS.map((vp) => ({
-      id: vp.id,
-      name: vp.name,
-      region: vp.region,
-      flag: vp.flag,
-      skinId: vp.skinId,
-      equippedGear: vp.equippedGear,
-      rating: vp.rating,
-      power: vp.power,
-      totalStars: vp.totalStars,
-      wins: vp.wins,
-      losses: vp.losses,
-      winRate: Math.round((vp.wins / Math.max(1, vp.wins + vp.losses)) * 100),
-      title: vp.title,
-      rivalRef: vp,
-    })),
-    {
-      id: '__player__',
-      name: `${profile.nickname}（我）`,
-      region: '中国 · 深圳',
-      flag: '🇨🇳',
-      skinId: profile.equippedSkinId,
-      equippedGear: profile.equippedGear,
-      rating: pvp.rating,
-      power: playerPower,
-      totalStars: profile.totalStarsEarned,
-      wins: pvp.wins,
-      losses: pvp.losses,
-      winRate: playerWinRate,
-      title: playerTier.title,
-      isPlayer: true,
-    },
-  ];
+  const buildRankedIds = (ep: number) => {
+    const liveNpcs = getLiveVirtualPaladins(ep);
+    const items = [
+      ...liveNpcs.map((vp) => ({
+        id: vp.id,
+        name: vp.name,
+        region: vp.region,
+        flag: vp.flag,
+        skinId: vp.skinId,
+        equippedGear: vp.equippedGear,
+        rating: vp.rating,
+        power: vp.power,
+        totalStars: vp.totalStars,
+        wins: vp.wins,
+        losses: vp.losses,
+        winRate: Math.round((vp.wins / Math.max(1, vp.wins + vp.losses)) * 100),
+        title: vp.title,
+        rivalRef: vp,
+      })),
+      {
+        id: '__player__',
+        name: `${profile.nickname}（我）`,
+        region: '中国 · 深圳',
+        flag: '🇨🇳',
+        skinId: profile.equippedSkinId,
+        equippedGear: profile.equippedGear,
+        rating: pvp.rating,
+        power: playerPower,
+        totalStars: profile.totalStarsEarned,
+        wins: pvp.wins,
+        losses: pvp.losses,
+        winRate: playerWinRate,
+        title: playerTier.title,
+        isPlayer: true,
+      },
+    ];
+    items.sort((a, b) => {
+      if (kind === 'rating') return b.rating - a.rating || b.power - a.power;
+      if (kind === 'power') return b.power - a.power || b.rating - a.rating;
+      return b.totalStars - a.totalStars || b.rating - a.rating;
+    });
+    return items;
+  };
 
-  all.sort((a, b) => {
-    if (kind === 'rating') return b.rating - a.rating || b.power - a.power;
-    if (kind === 'power') return b.power - a.power || b.rating - a.rating;
-    return b.totalStars - a.totalStars || b.rating - a.rating;
+  const prevRankMap = new Map<string, number>();
+  buildRankedIds(epoch - 1).forEach((item, idx) => prevRankMap.set(item.id, idx + 1));
+
+  const currentItems = buildRankedIds(epoch);
+  const rows: LeaderboardRow[] = currentItems.map((r, i) => {
+    const curRank = i + 1;
+    const prevRank = prevRankMap.get(r.id) ?? curRank;
+    return { ...r, rank: curRank, rankDelta: prevRank - curRank };
   });
 
-  const rows: LeaderboardRow[] = all.map((r, i) => ({ ...r, rank: i + 1 }));
   const playerRow = rows.find((r) => r.isPlayer)!;
   const beatPct = Math.max(
     1,
     Math.min(99, Math.round(((rows.length - playerRow.rank) / Math.max(1, rows.length - 1)) * 100))
   );
 
-  return { rows, playerRow, beatPct, totalCount: rows.length };
+  return { rows, playerRow, beatPct, totalCount: rows.length, epoch };
 }
 
 /**
- * 为玩家智能匹配同段位对手（上下浮动 ±120 分，120 人池里绝不重样！）
+ * 为玩家智能匹配同段位对手（上下浮动 ±140 分，实时榜单动态对手！）
  */
-export function matchVirtualOpponent(playerRating: number): VirtualPaladin {
-  const near = GLOBAL_VIRTUAL_PALADINS.filter(
-    (vp) => Math.abs(vp.rating - playerRating) <= 120
-  );
-  const pool = near.length > 0 ? near : GLOBAL_VIRTUAL_PALADINS.slice(-15);
+export function matchVirtualOpponent(playerRating: number, manualBump = 0): VirtualPaladin {
+  const live = getLiveVirtualPaladins(getLiveLeaderboardEpoch(manualBump));
+  const near = live.filter((vp) => Math.abs(vp.rating - playerRating) <= 140);
+  const pool = near.length > 0 ? near : live.slice(-25);
   return pool[Math.floor(Math.random() * pool.length)];
 }

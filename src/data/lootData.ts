@@ -1,9 +1,10 @@
 import { GearSetId, GearStat, LearnerProfile, LootGearInstance, LootGearSlot, LootPityState, LootRarity } from '../types';
 import { getBondLevel, getLevelFromXp } from './rpgData';
 
-export const CASE_DROP_PITY_MAX = 8;   // 刷单题最多连续 8 题不掉装，第 8 题小保底给 1 件过渡蓝装
-export const PURPLE_PITY_MAX = 6;      // 累计 6 次 60+ 试炼卷/PK 胜场必出至少 1 件紫装
-export const ORANGE_PITY_MAX = 25;     // 暗金橙装幸运值上限：满 25 点（约 1~2 周坚持高分刷卷/PK）才触发 100% 保底橙装！
+export const CASE_DROP_PITY_MAX = 8;      // 刷单题最多连续 8 题不掉装，第 8 题小保底给 1 件过渡蓝装
+export const PURPLE_PITY_MAX = 6;         // 累计 6 次 60+ 试炼卷/PK 胜场必出至少 1 件紫装
+export const ORANGE_PITY_MAX = 25;        // 暗金橙装幸运值上限：满 25 点（约 1~2 周坚持高分刷卷/PK）才触发 100% 保底橙装！
+export const MYTHIC_UNIQUE_PITY_MAX = 120; // 👑 神话暗金天命保底：仅 95+ 卷或 16 题巅峰 PK 胜 +1，满 120 次（约一学期）必爆传世神话暗金！
 
 export const LOOT_SLOT_META: Record<
   LootGearSlot,
@@ -75,7 +76,7 @@ export const LOOT_RARITY_META: Record<
     salvageShards: 7,
   },
   mythic: {
-    label: '太古 · 绝世神话',
+    label: '太古 · 星穹远古',
     short: '太古',
     color: '#22D3EE',
     bg: 'rgba(6, 182, 212, 0.28)',
@@ -86,6 +87,19 @@ export const LOOT_RARITY_META: Record<
     affixCount: 4,
     salvageStars: 95,
     salvageShards: 14,
+  },
+  mythic_unique: {
+    label: '👑 神话暗金 · 绝世孤品',
+    short: '神话暗金',
+    color: '#F0ABFC',
+    bg: 'linear-gradient(135deg, rgba(162, 28, 175, 0.42), rgba(180, 83, 9, 0.34))',
+    border: '#D946EF',
+    glow: '0 0 38px rgba(217, 70, 239, 0.9), 0 0 18px rgba(250, 204, 21, 0.7)',
+    rank: 5,
+    powerRange: [560, 680],
+    affixCount: 5,
+    salvageStars: 220,
+    salvageShards: 35,
   },
 };
 
@@ -1180,6 +1194,99 @@ export const LOOT_TEMPLATES: LootTemplate[] = [
     visualStyle: 'void',
     description: '【虚空星神套】将整片星辰星座织入披风，万界独尊！',
   },
+
+  // =========================================================================
+  // 👑 至高第 5 档：暗黑 4 传世「神话暗金（Mythic Unique）」8 件绝世孤品（极其稀有！）
+  // 仅 95+ 分试炼卷 (0.15%)、16 题巅峰 PK 胜 (0.12%)、神话盲盒 (0.4%) 极微概率产出！
+  // =========================================================================
+  {
+    id: 'tpl_mu_shako',
+    name: '👑 谐角之冠·太古神话军帽',
+    slot: 'hat',
+    minRarity: 'mythic_unique',
+    emoji: '👑',
+    accentColor: '#D946EF',
+    secondaryColor: '#FACC15',
+    visualStyle: 'void',
+    description: '【神话暗金 · 绝世孤品 ★★★★】暗黑4第一神帽！全学科理解力与审题洞察突破极限！',
+  },
+  {
+    id: 'tpl_mu_tyrael',
+    name: '🕊️ 泰瑞尔之力·神话暗金圣甲',
+    slot: 'armor',
+    minRarity: 'mythic_unique',
+    emoji: '🕊️',
+    accentColor: '#C026D3',
+    secondaryColor: '#FEF08A',
+    visualStyle: 'holy',
+    description: '【神话暗金 · 绝世孤品 ★★★★】大天使泰瑞尔亲赐不朽战甲，释放万丈紫金圣光！',
+  },
+  {
+    id: 'tpl_mu_tibault',
+    name: '🌌 提鲍特的意志·神话暗金腿甲',
+    slot: 'pants',
+    minRarity: 'mythic_unique',
+    emoji: '🌌',
+    accentColor: '#A21CAF',
+    secondaryColor: '#FACC15',
+    visualStyle: 'void',
+    description: '【神话暗金 · 绝世孤品 ★★★★】紫金太古符文重护腿，坚不可摧的学霸意志！',
+  },
+  {
+    id: 'tpl_mu_gloves',
+    name: '🔥 陨星毁灭者·神话暗金护手',
+    slot: 'gloves',
+    minRarity: 'mythic_unique',
+    emoji: '🔥',
+    accentColor: '#D946EF',
+    secondaryColor: '#FDE047',
+    visualStyle: 'inferno',
+    description: '【神话暗金 · 绝世孤品 ★★★★】紫金星火缠绕指尖，一笔定乾坤！',
+  },
+  {
+    id: 'tpl_mu_boots',
+    name: '⚡ 埃苏的传家宝·神话暗金神靴',
+    slot: 'boots',
+    minRarity: 'mythic_unique',
+    emoji: '⚡',
+    accentColor: '#C026D3',
+    secondaryColor: '#FACC15',
+    visualStyle: 'thunder',
+    description: '【神话暗金 · 绝世孤品 ★★★★】闪烁紫金羽翼的绝世神靴，横扫全球天梯！',
+  },
+  {
+    id: 'tpl_mu_grandfather',
+    name: '⚔️ 祖父·神话暗金双手巨剑',
+    slot: 'tool',
+    minRarity: 'mythic_unique',
+    emoji: '⚔️',
+    accentColor: '#E879F9',
+    secondaryColor: '#FEF08A',
+    visualStyle: 'holy',
+    description: '【神话暗金 · 绝世孤品 ★★★★】暗黑史上最传奇双手神剑！紫金剑气斩灭一切压轴难题！',
+  },
+  {
+    id: 'tpl_mu_starless',
+    name: '🌟 无星夜空·神话暗金星穹盾',
+    slot: 'badge',
+    minRarity: 'mythic_unique',
+    emoji: '🌟',
+    accentColor: '#D946EF',
+    secondaryColor: '#FACC15',
+    visualStyle: 'void',
+    description: '【神话暗金 · 绝世孤品 ★★★★】凝结无星夜空之力的传世圣盾，万题不破！',
+  },
+  {
+    id: 'tpl_mu_cape',
+    name: '🔥 安达利尔之翼·神话暗金神袍',
+    slot: 'cape',
+    minRarity: 'mythic_unique',
+    emoji: '🔥',
+    accentColor: '#86198F',
+    secondaryColor: '#FACC15',
+    visualStyle: 'blood',
+    description: '【神话暗金 · 绝世孤品 ★★★★】紫金星翼披风，庇护所最稀有的终极荣耀象征！',
+  },
 ];
 
 function randInt(min: number, max: number): number {
@@ -1326,19 +1433,30 @@ export function rollExamLoot(
 
   if (score >= 95) {
     pityOrangeGain = questionCount >= 16 ? 2 : 1;
+    const hitMythicUniquePity = (pity.mythicUniquePity || 0) >= MYTHIC_UNIQUE_PITY_MAX;
     const hitOrangePity = pity.orangePity >= ORANGE_PITY_MAX;
     let r1: LootRarity;
-    if (hitOrangePity) {
+    if (hitMythicUniquePity) {
+      r1 = 'mythic_unique';
+      triggeredOrangePity = true;
+    } else if (roll < 0.0015) {
+      // 极其稀有！95+ 认真高分卷仅 0.15% 自然爆出「👑 神话暗金」！
+      r1 = 'mythic_unique';
+    } else if (hitOrangePity) {
       r1 = roll < 0.04 ? 'mythic' : 'orange';
       triggeredOrangePity = true;
     } else {
-      r1 = roll < 0.003 ? 'mythic' : roll < 0.03 ? 'orange' : roll < 0.70 ? 'purple' : 'blue';
+      r1 = roll < 0.0045 ? 'mythic' : roll < 0.0315 ? 'orange' : roll < 0.70 ? 'purple' : 'blue';
     }
     drops.push(generateLootGear(r1, source));
 
-    const gotOrangeOrBetter = r1 === 'orange' || r1 === 'mythic';
+    const gotMythicUnique = r1 === 'mythic_unique';
+    const gotOrangeOrBetter = r1 === 'orange' || r1 === 'mythic' || gotMythicUnique;
     pity.purplePity = r1 === 'blue' ? pity.purplePity + 1 : 0;
     pity.orangePity = gotOrangeOrBetter ? 0 : Math.min(ORANGE_PITY_MAX, pity.orangePity + pityOrangeGain);
+    pity.mythicUniquePity = gotMythicUnique
+      ? 0
+      : Math.min(MYTHIC_UNIQUE_PITY_MAX, (pity.mythicUniquePity || 0) + 1);
     pity.sinceLastDrop = 0;
   } else if (score >= 85) {
     pityOrangeGain = 1;
@@ -1426,16 +1544,36 @@ export function rollPvpLoot(
   }
 
   const pityOrangeGain = isMarathon ? 2 : 1;
+  const hitMythicUniquePity = isMarathon && (pity.mythicUniquePity || 0) >= MYTHIC_UNIQUE_PITY_MAX;
   const hitOrangePity = pity.orangePity >= ORANGE_PITY_MAX;
   const hitPurplePity = pity.purplePity + 1 >= PURPLE_PITY_MAX;
   const dropChance = isMarathon ? 0.65 : 0.45;
   const source = `击败 PK 对手【${oppName}】战利品`;
 
+  if (hitMythicUniquePity) {
+    const g = generateLootGear('mythic_unique', source);
+    return {
+      drops: [g],
+      nextPity: { sinceLastDrop: 0, purplePity: 0, orangePity: 0, mythicUniquePity: 0 },
+      pityOrangeGain,
+      triggeredOrangePity: true,
+      triggeredPurplePity: false,
+      consolationShards: 0,
+    };
+  }
+
   if (hitOrangePity) {
     const g = generateLootGear(Math.random() < 0.03 ? 'mythic' : 'orange', source);
     return {
       drops: [g],
-      nextPity: { sinceLastDrop: 0, purplePity: 0, orangePity: 0 },
+      nextPity: {
+        sinceLastDrop: 0,
+        purplePity: 0,
+        orangePity: 0,
+        mythicUniquePity: isMarathon
+          ? Math.min(MYTHIC_UNIQUE_PITY_MAX, (pity.mythicUniquePity || 0) + 1)
+          : pity.mythicUniquePity || 0,
+      },
       pityOrangeGain,
       triggeredOrangePity: true,
       triggeredPurplePity: false,
@@ -1448,20 +1586,36 @@ export function rollPvpLoot(
     let rarity: LootRarity = 'blue';
     let triggeredPurplePity = false;
     if (isMarathon || oppRating >= 1800) {
-      rarity = roll < 0.003 ? 'mythic' : roll < 0.034 ? 'orange' : roll < 0.45 || hitPurplePity ? 'purple' : 'blue';
+      // 16 题巅峰 PK 胜：极其稀有 0.12% 概率爆「👑 神话暗金」（约 800 场胜场自然出 1 件）！
+      rarity =
+        isMarathon && roll < 0.0018
+          ? 'mythic_unique'
+          : roll < 0.0048
+          ? 'mythic'
+          : roll < 0.0358
+          ? 'orange'
+          : roll < 0.45 || hitPurplePity
+          ? 'purple'
+          : 'blue';
     } else {
       rarity = roll < 0.018 ? 'orange' : roll < 0.25 || hitPurplePity ? 'purple' : 'blue';
     }
     if (hitPurplePity && rarity === 'purple') triggeredPurplePity = true;
 
     const g = generateLootGear(rarity, source);
-    const gotOrange = rarity === 'orange' || rarity === 'mythic';
+    const gotMythicUnique = rarity === 'mythic_unique';
+    const gotOrange = rarity === 'orange' || rarity === 'mythic' || gotMythicUnique;
     return {
       drops: [g],
       nextPity: {
         sinceLastDrop: 0,
         purplePity: rarity === 'blue' ? pity.purplePity + 1 : 0,
         orangePity: gotOrange ? 0 : Math.min(ORANGE_PITY_MAX, pity.orangePity + pityOrangeGain),
+        mythicUniquePity: gotMythicUnique
+          ? 0
+          : isMarathon
+          ? Math.min(MYTHIC_UNIQUE_PITY_MAX, (pity.mythicUniquePity || 0) + 1)
+          : pity.mythicUniquePity || 0,
       },
       pityOrangeGain,
       triggeredOrangePity: false,
@@ -1476,6 +1630,9 @@ export function rollPvpLoot(
       sinceLastDrop: pity.sinceLastDrop,
       purplePity: Math.min(PURPLE_PITY_MAX, pity.purplePity + 1),
       orangePity: Math.min(ORANGE_PITY_MAX, pity.orangePity + pityOrangeGain),
+      mythicUniquePity: isMarathon
+        ? Math.min(MYTHIC_UNIQUE_PITY_MAX, (pity.mythicUniquePity || 0) + 1)
+        : pity.mythicUniquePity || 0,
     },
     pityOrangeGain,
     triggeredOrangePity: false,

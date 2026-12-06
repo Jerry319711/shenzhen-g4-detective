@@ -120,10 +120,15 @@ export const DetectiveAvatar: React.FC<Props> = ({
   const wornItems = Object.values(equippedLoot).filter(Boolean) as LootGearInstance[];
   const orangeCount = wornItems.filter((g) => g.rarity === 'orange').length;
   const mythicCount = wornItems.filter((g) => g.rarity === 'mythic').length;
+  const mythicUniqueCount = wornItems.filter((g) => g.rarity === 'mythic_unique').length;
   const hasOrangeGear = orangeCount > 0;
   const hasMythicGear = mythicCount > 0;
+  const hasMythicUnique = mythicUniqueCount > 0;
 
-  const artKey = resolveRealisticArtKey(skinId, wornItems, preferGearArt);
+  const artKey =
+    hasMythicUnique && (preferGearArt || skinId === 'skin_classic')
+      ? 'set_void'
+      : resolveRealisticArtKey(skinId, wornItems, preferGearArt);
   const imgSrc = `${import.meta.env.BASE_URL}paladins/${artKey}.jpg`;
 
   useEffect(() => {
@@ -134,20 +139,25 @@ export const DetectiveAvatar: React.FC<Props> = ({
   const isCompact = size <= 54;
   const showRelicBadges = size >= 110 && (Boolean(equippedLoot.tool) || Boolean(equippedLoot.badge));
 
-  const rarityFrameClass =
-    hasMythicGear || artKey === 'skin_mecha' || artKey === 'set_void'
-      ? 'mythic-slot'
-      : hasOrangeGear || artKey === 'legendary_orange' || artKey === 'set_blood' || artKey === 'set_inferno'
-      ? 'legendary-slot'
-      : '';
+  const rarityFrameClass = hasMythicUnique
+    ? 'mythic-unique-slot'
+    : hasMythicGear || artKey === 'skin_mecha' || artKey === 'set_void'
+    ? 'mythic-slot'
+    : hasOrangeGear || artKey === 'legendary_orange' || artKey === 'set_blood' || artKey === 'set_inferno'
+    ? 'legendary-slot'
+    : '';
 
-  const borderColor = hasMythicGear
+  const borderColor = hasMythicUnique
+    ? '#D946EF'
+    : hasMythicGear
     ? '#22D3EE'
     : hasOrangeGear
     ? '#F97316'
     : theme.border;
 
-  const boxShadow = hasMythicGear
+  const boxShadow = hasMythicUnique
+    ? '0 0 28px rgba(217, 70, 239, 0.88), 0 0 18px rgba(250, 204, 21, 0.65), inset 0 0 18px rgba(0, 0, 0, 0.72)'
+    : hasMythicGear
     ? '0 0 22px rgba(34, 211, 238, 0.72), inset 0 0 18px rgba(0, 0, 0, 0.75)'
     : hasOrangeGear
     ? '0 0 20px rgba(249, 115, 22, 0.7), inset 0 0 18px rgba(0, 0, 0, 0.75)'

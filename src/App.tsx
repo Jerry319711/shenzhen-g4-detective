@@ -159,26 +159,31 @@ export function App() {
       gearBag: [...(res.updated.gearBag || [])],
     };
 
-    // 单题刷怪掉落（含 5 连刷小保底蓝装，绝不掉橙装，杜绝刷水题毕业）
-    const caseLoot = rollCaseLoot(
-      detectiveCase.difficulty,
-      stats.wrongAttempts,
-      detectiveCase.suspectName,
-      nextProf.lootPity
-    );
-    nextProf.lootPity = caseLoot.nextPity;
+    // 防盲猜惩罚：若单题连续猜错 ≥ 2 次，直接取消本关装备与盲盒掉落！
+    if (stats.wrongAttempts >= 2) {
+      droppedLootText = '⚠️ 连续猜错 ≥ 2 次触发防猜题惩罚（0 经验 · 0 掉装 · 扣 1⭐）！下次先找线索看清题目再选！';
+    } else {
+      // 单题刷怪掉落（含 8 连刷小保底蓝装，绝不掉橙装，杜绝刷水题毕业）
+      const caseLoot = rollCaseLoot(
+        detectiveCase.difficulty,
+        stats.wrongAttempts,
+        detectiveCase.suspectName,
+        nextProf.lootPity
+      );
+      nextProf.lootPity = caseLoot.nextPity;
 
-    if (caseLoot.gear) {
-      const g = caseLoot.gear;
-      nextProf.gearBag = [g, ...nextProf.gearBag];
-      droppedLootText = `${caseLoot.hitSmallPity ? '🎯 8连战保底爆装！' : '✨ 怪物掉落'} ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power})！已收入背包！`;
-    } else if (roll < 0.20) {
-      nextProf.inventory.box_bronze = (nextProf.inventory.box_bronze || 0) + 1;
-      droppedLootText = '怪物掉落【🥉 青铜探案盲盒 ×1】！';
-    } else if (roll < 0.45) {
-      const shardGain = detectiveCase.difficulty === 3 ? 2 : 1;
-      nextProf.skinShards = (nextProf.skinShards || 0) + shardGain;
-      droppedLootText = `怪物掉落【🧩 万能套装碎片 ×${shardGain}】！`;
+      if (caseLoot.gear) {
+        const g = caseLoot.gear;
+        nextProf.gearBag = [g, ...nextProf.gearBag];
+        droppedLootText = `${caseLoot.hitSmallPity ? '🎯 8连战保底爆装！' : '✨ 怪物掉落'} ${LOOT_RARITY_META[g.rarity].short}【${g.emoji} ${g.name}】(战力 ${g.power})！已收入背包！`;
+      } else if (roll < 0.20) {
+        nextProf.inventory.box_bronze = (nextProf.inventory.box_bronze || 0) + 1;
+        droppedLootText = '怪物掉落【🥉 青铜探案盲盒 ×1】！';
+      } else if (roll < 0.45) {
+        const shardGain = detectiveCase.difficulty === 3 ? 2 : 1;
+        nextProf.skinShards = (nextProf.skinShards || 0) + shardGain;
+        droppedLootText = `怪物掉落【🧩 万能套装碎片 ×${shardGain}】！`;
+      }
     }
 
     setProfile(nextProf);
@@ -454,8 +459,11 @@ export function App() {
           next.equippedSkinId = sk.id;
           resultText = `🌌 太古紫光降临！！直出顶级全身套装【${sk.emoji} ${sk.name}】 + 🧩 ${shardGain} 碎片！`;
         } else {
-          // 神话盲盒大幅收紧：仅 1.5% 太古 / 9% 橙装 / 89.5% 史诗紫装！
-          const g = generateLootGear(roll < 0.135 ? 'mythic' : roll < 0.225 ? 'orange' : 'purple', '传说神话盲盒');
+          // 神话盲盒大幅收紧：仅 0.4% 极其稀有「👑 神话暗金」/ 1.5% 太古 / 9% 橙装 / 89.1% 史诗紫装！
+          const g = generateLootGear(
+            roll < 0.124 ? 'mythic_unique' : roll < 0.139 ? 'mythic' : roll < 0.229 ? 'orange' : 'purple',
+            '传说神话盲盒'
+          );
           next.gearBag = [g, ...next.gearBag];
           inv.item_boss_bomb = (inv.item_boss_bomb || 0) + 1;
           resultText = `🌌 神话箱爆装！【${g.emoji} ${g.name}】(${LOOT_RARITY_META[g.rarity].short} · 战力 ${g.power}) + 💣 暴击弹×1 + 🧩 ${shardGain} 碎片！`;
@@ -639,6 +647,7 @@ export function App() {
     droppedGears,
     nextPity,
     consolationShards,
+    guessPenalty,
   }: {
     paper: ExamPaper;
     record: ExamRecord;
@@ -648,6 +657,7 @@ export function App() {
     droppedGears: LootGearInstance[];
     nextPity: LootPityState;
     consolationShards: number;
+    guessPenalty?: boolean;
   }) => {
     setProfile((prev) => {
       const nextFugitives = [...prev.fugitives];
@@ -673,24 +683,29 @@ export function App() {
         casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0, pvpWins: 0,
       };
       const inv = { ...(prev.inventory || {}) };
-      if (record.score >= 85) inv.box_silver = (inv.box_silver || 0) + 1;
-      else if (record.score >= 60) inv.box_bronze = (inv.box_bronze || 0) + 1;
+      if (!guessPenalty) {
+        if (record.score >= 85) inv.box_silver = (inv.box_silver || 0) + 1;
+        else if (record.score >= 60) inv.box_bronze = (inv.box_bronze || 0) + 1;
+      }
 
-      const spRes = applyCappedGrindSp(prev, record.score >= 60 ? 35 : 15);
+      const spRes = guessPenalty
+        ? { nextSeasonPoints: prev.seasonPoints || 0, nextDailyGrindSp: prev.dailyGrindSp || 0 }
+        : applyCappedGrindSp(prev, record.score >= 60 ? 35 : 15);
+      const starDelta = guessPenalty ? -5 : Math.round(earnedStars * 0.65);
 
       return {
         ...prev,
-        stars: prev.stars + Math.round(earnedStars * 0.65),
-        totalStarsEarned: prev.totalStarsEarned + Math.round(earnedStars * 0.65),
-        treats: (prev.treats || 0) + earnedTreats,
-        xp: (prev.xp || 0) + 75,
-        skinShards: (prev.skinShards || 0) + consolationShards,
+        stars: Math.max(0, prev.stars + starDelta),
+        totalStarsEarned: prev.totalStarsEarned + Math.max(0, starDelta),
+        treats: (prev.treats || 0) + (guessPenalty ? 0 : earnedTreats),
+        xp: (prev.xp || 0) + (guessPenalty ? 0 : 75),
+        skinShards: (prev.skinShards || 0) + (guessPenalty ? 0 : consolationShards),
         seasonPoints: spRes.nextSeasonPoints,
         dailyGrindSp: spRes.nextDailyGrindSp,
         inventory: inv,
-        gearBag: [...droppedGears, ...(prev.gearBag || [])],
+        gearBag: guessPenalty ? prev.gearBag || [] : [...droppedGears, ...(prev.gearBag || [])],
         lootPity: nextPity,
-        dailyQuestProgress: { ...dqp, examsDone: dqp.examsDone + 1 },
+        dailyQuestProgress: { ...dqp, examsDone: dqp.examsDone + (guessPenalty ? 0 : 1) },
         fugitives: nextFugitives,
         examHistory: [record, ...(prev.examHistory || [])].slice(0, 60),
       };
@@ -706,6 +721,7 @@ export function App() {
     nextPity,
     consolationShards,
     missedCases,
+    guessPenaltyStars,
   }: {
     record: PvpMatchRecord;
     earnedStars: number;
@@ -715,10 +731,11 @@ export function App() {
     nextPity: LootPityState;
     consolationShards: number;
     missedCases: DetectiveCase[];
+    guessPenaltyStars?: number;
   }) => {
     setProfile((prev) => {
       const prevPvp = prev.pvp || { rating: 1000, wins: 0, losses: 0, streak: 0, bestStreak: 0, history: [] };
-      const nextRating = Math.max(800, prevPvp.rating + record.ratingDelta);
+      const nextRating = Math.max(700, prevPvp.rating + record.ratingDelta);
       const nextWins = prevPvp.wins + (record.won ? 1 : 0);
       const nextLosses = prevPvp.losses + (record.won ? 0 : 1);
       const nextStreak = record.won ? prevPvp.streak + 1 : 0;
@@ -747,11 +764,12 @@ export function App() {
         casesSolved: 0, englishSolved: 0, mathSolved: 0, cluesAllFound: 0, examsDone: 0, bossHits: 0, pvpWins: 0,
       };
       const spRes = applyCappedGrindSp(prev, rawSp);
+      const netStars = earnedStars - (guessPenaltyStars || 0);
 
       return {
         ...prev,
-        stars: prev.stars + earnedStars,
-        totalStarsEarned: prev.totalStarsEarned + earnedStars,
+        stars: Math.max(0, prev.stars + netStars),
+        totalStarsEarned: prev.totalStarsEarned + Math.max(0, netStars),
         xp: (prev.xp || 0) + earnedXp,
         skinShards: (prev.skinShards || 0) + consolationShards,
         seasonPoints: spRes.nextSeasonPoints,
